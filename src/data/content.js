@@ -51,7 +51,7 @@ export const HERO_PILLARS = [
     stat: '11th & 12th · BBA · BE · CA',
     title: 'School & Higher Education',
     subtitle:
-      'Academic coaching for Class 11th & 12th (Arts & Commerce), BBA, BE, CA, Accounts, and English — available offline and online.',
+      'Academic coaching for Class 11th & 12th (Arts & Commerce), BBA, BE, CA, Accounts, English, and IP & CS — available offline and online.',
   },
   {
     id: '03',
@@ -284,6 +284,6 @@ export const FAQS = [
   {
     question: 'How do registered students watch online class videos?',
     answer:
-      'Sign in using your Google account or student registration credentials, complete your student profile, and access your enrolled BBA, BE, CA, Commerce, Accounts, or English video lessons directly inside the protected Student Portal.',
+      'Sign in using your Google account or student registration credentials, complete your student profile, and access your enrolled 11th & 12th (Arts & Commerce), BBA, BE, CA, Commerce, Accounts, English, or IP & CS video lessons directly inside the protected Student Portal.',
   },
 ];

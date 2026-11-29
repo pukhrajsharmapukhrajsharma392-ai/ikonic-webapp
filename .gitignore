@@ -1,12 +1,31 @@
-node_modules
-.next
-dist
-.env
-.env.local
-prisma/dev.db
-prisma/dev.db-journal
+# Dependencies
+node_modules/
+
+# Next.js & legacy build outputs
+.next/
+out/
+dist/
+coverage/
+
+# TypeScript & Next.js generated types
 *.tsbuildinfo
 next-env.d.ts
 
-.vercel
-.env*.local
+# Environment files & local secrets
+.env
+.env.*
+!.env.example
+
+# Local SQLite database artifacts
+prisma/dev.db
+prisma/dev.db-journal
+
+# Vercel local state
+.vercel/
+
+# Logs & OS artifacts
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
