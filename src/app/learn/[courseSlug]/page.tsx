@@ -2,6 +2,7 @@ import { getServerSession } from 'next-auth';
 import { notFound, redirect } from 'next/navigation';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { sanitizeCallbackUrl } from '@/lib/utils';
 import CoursePlayerClient from '@/components/portal/CoursePlayerClient';
 
 export default async function LearnCoursePage({
@@ -11,7 +12,8 @@ export default async function LearnCoursePage({
 }) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
-    redirect(`/login?callbackUrl=/learn/${params.courseSlug}`);
+    const safeNext = sanitizeCallbackUrl(`/learn/${encodeURIComponent(params.courseSlug)}`);
+    redirect(`/login?callbackUrl=${encodeURIComponent(safeNext)}`);
   }
   if (session.user.role !== 'ADMIN' && !session.user.registrationCompleted) {
     redirect('/register-profile');

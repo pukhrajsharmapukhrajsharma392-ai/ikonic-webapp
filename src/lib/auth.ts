@@ -5,6 +5,7 @@ import CredentialsProvider from 'next-auth/providers/credentials';
 import GoogleProvider from 'next-auth/providers/google';
 import { prisma } from './prisma';
 import { env, getAdminEmailSet } from './env';
+import { sanitizeCallbackUrl } from './utils';
 import type { UserRole } from '@/types/next-auth';
 
 export const authOptions: NextAuthOptions = {
@@ -120,6 +121,20 @@ export const authOptions: NextAuthOptions = {
         session.user.registrationCompleted = token.registrationCompleted;
       }
       return session;
+    },
+    async redirect({ url, baseUrl }) {
+      if (url.startsWith('/')) {
+        return `${baseUrl}${sanitizeCallbackUrl(url)}`;
+      }
+      try {
+        const target = new URL(url);
+        if (target.origin === baseUrl) {
+          return url;
+        }
+      } catch {
+        // Malformed redirect URL falls back below
+      }
+      return `${baseUrl}/dashboard`;
     },
   },
   events: {

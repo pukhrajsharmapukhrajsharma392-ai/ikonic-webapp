@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { authOptions } from '@/lib/auth';
 import { isGoogleOAuthConfigured } from '@/lib/env';
+import { sanitizeCallbackUrl } from '@/lib/utils';
 import AuthForm from '@/components/portal/AuthForm';
 
 export default async function LoginPage({
@@ -20,6 +21,7 @@ export default async function LoginPage({
   }
 
   const googleReady = isGoogleOAuthConfigured();
+  const safeCallbackUrl = sanitizeCallbackUrl(searchParams.callbackUrl);
 
   return (
     <div className="min-h-screen bg-[#eeeef0] text-[#171717] py-10 px-4 flex flex-col justify-center">
@@ -47,7 +49,7 @@ export default async function LoginPage({
 
         <AuthForm
           googleReady={googleReady}
-          callbackUrl={searchParams.callbackUrl || '/dashboard'}
+          callbackUrl={safeCallbackUrl}
           initialError={searchParams.error}
         />
       </div>

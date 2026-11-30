@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { Lock, Mail, User, Phone, MapPin, ShieldCheck, AlertCircle, ArrowRight } from 'lucide-react';
+import { sanitizeCallbackUrl } from '@/lib/utils';
 
 interface AuthFormProps {
   googleReady: boolean;
@@ -13,6 +14,7 @@ interface AuthFormProps {
 
 export default function AuthForm({ googleReady, callbackUrl, initialError }: AuthFormProps) {
   const router = useRouter();
+  const safeCallbackUrl = sanitizeCallbackUrl(callbackUrl);
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(
@@ -36,7 +38,7 @@ export default function AuthForm({ googleReady, callbackUrl, initialError }: Aut
   const handleGoogleSignIn = async () => {
     setError('');
     setLoading(true);
-    await signIn('google', { callbackUrl });
+    await signIn('google', { callbackUrl: safeCallbackUrl });
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -56,7 +58,7 @@ export default function AuthForm({ googleReady, callbackUrl, initialError }: Aut
       return;
     }
 
-    router.push(callbackUrl);
+    router.push(safeCallbackUrl);
     router.refresh();
   };
 
