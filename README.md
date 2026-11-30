@@ -8,9 +8,12 @@ Full-stack academic coaching platform, marketing website, and protected student 
 
 ## Overview
 
-Ikonic Education combines an animated institutional landing experience with a role-based student & administrator learning portal:
+Ikonic Education combines a 4-page responsive website with a role-based student & administrator learning portal:
 
-- **Public Institute Showcase (`/`)**: Navy-blue, black, and white brand system featuring campus photography, institute story, faculty directory (Rohit Sir, Praveen Sir, Neha Ma’am, Tejan Sir, Ayush Sir), 9 academic programs (offline & online), student life highlights, FAQs, and contact integration.
+- **Home (`/`)**: Impactful campus hero showcase (`Hero`), interactive `01–04` institute pillars, scrolling highlights marquee (`HighlightsMarquee`), verified snapshot & key offering spotlight (`HomeOverview`), why-choose-us grid (`WhyChooseUs`), and closing CTA (`FinalCTA`).
+- **About (`/about`)**: Institutional story since 2016, Director highlight (`Rohit Sir`), Vision & Mission statements (`AboutDetails`), full 5-member faculty directory (`Teachers` including `Praveen Sir` for IP & CS and `Neha Ma’am` for English), and `StudentLife` showcase.
+- **Services (`/services`)**: Offline Bikaner classroom & online learning delivery pillars (`ServicesDetails`), 3-step admission flow, interactive filterable catalog across all 9 academic courses (`Courses`), and Parent/Student FAQ (`FAQ`).
+- **Contact (`/contact`)**: Campus details (`House No. 1st E 165, Near PNB Bank, JNV Colony, Bikaner`), Google Maps/Phone/WhatsApp channels (`ContactChannels`), and validated interactive enquiry form (`POST /api/contact`) supporting `?course=` prefill and WhatsApp handoff.
 - **Authentication & Onboarding (`/login`, `/register-profile`)**: NextAuth.js v4 session management supporting Google OAuth 2.0 and Email/Password credentials (`bcryptjs`), followed by mandatory student profile completion before accessing enrolled lessons.
 - **Protected Student Portal (`/dashboard`, `/learn/[courseSlug]`)**: Course enrollment, module/lesson navigation, progress tracking, and a controlled YouTube IFrame API lesson player (`SecureVideoPlayer`) backed by gated API responses.
 - **Admin Dashboard (`/admin`)**: Role-restricted workspace (`ADMIN`) for managing courses, modules, lessons, and unlisted YouTube video URLs.
@@ -65,21 +68,27 @@ Ikonic Education combines an animated institutional landing experience with a ro
 ├── public/images/                # Served brand, campus, and faculty assets
 └── src/
     ├── app/
-    │   ├── api/                  # Route Handlers (auth, courses, lessons, enrollments, profile, admin)
+    │   ├── api/                  # Route Handlers (auth, courses, contact, lessons, enrollments, profile, admin)
+    │   ├── about/page.tsx        # About page (vision, mission, faculty, student life)
     │   ├── admin/                # Admin Dashboard page
+    │   ├── contact/page.tsx      # Contact & Admissions enquiry page
     │   ├── dashboard/            # Student Dashboard page
     │   ├── learn/[courseSlug]/   # Protected Course & YouTube IFrame Player
     │   ├── login/                # Sign-in / Sign-up portal
     │   ├── register-profile/     # Mandatory encrypted student profile setup
+    │   ├── services/page.tsx     # Services, 9-course filter catalog, and FAQs
     │   ├── layout.tsx            # Root typography, metadata, and session provider
-    │   ├── page.tsx              # Public landing page
+    │   ├── page.tsx              # Public Home landing page
     │   ├── robots.ts             # Search crawler policy
     │   └── sitemap.ts            # Public route sitemap
     ├── components/
+    │   ├── layout/PageShell.tsx  # Shared Header, animated main container & Footer wrapper
     │   ├── motion/               # Framer Motion animation primitives
     │   ├── portal/               # AuthForm, AdminDashboard, CoursePlayer, SecureVideoPlayer
     │   ├── providers/            # NextAuth SessionProvider wrapper
-    │   └── *.jsx / *.tsx         # Landing page sections & navigation
+    │   ├── sections/             # Dedicated Home, About, Services & Contact page modules
+    │   ├── ui/                   # Reusable ActionButton, PageBanner & SectionHeader primitives
+    │   └── *.jsx / *.tsx         # Core landing & marketing sections (Header, Footer, Hero, Courses, etc.)
     ├── data/content.js           # Institute copy, courses catalog, faculty & FAQ data
     ├── lib/                      # auth, cors, crypto, env, prisma, rate-limit, youtube helpers
     ├── middleware.ts             # Global RBAC, session & CORS enforcement
@@ -102,6 +111,7 @@ Ikonic Education combines an animated institutional landing experience with a ro
 | Endpoint | Methods | Access | Purpose |
 | --- | --- | --- | --- |
 | `/api/courses` | `GET` | Public | Lists published courses & module counts without exposing video IDs |
+| `/api/contact` | `POST` | Public | Validates and records student/parent admissions enquiries with rate limiting |
 | `/api/register` | `POST` | Public | Registers a new student user with hashed password |
 | `/api/auth/[...nextauth]` | `GET`, `POST` | Public | NextAuth Google OAuth & Credentials handlers |
 | `/api/profile` | `GET`, `PUT` | Authenticated | Reads/updates encrypted student profile fields |

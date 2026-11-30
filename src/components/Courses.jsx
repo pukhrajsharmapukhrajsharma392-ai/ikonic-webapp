@@ -130,13 +130,13 @@ export default function Courses() {
                       <PlayCircle className="w-3.5 h-3.5 text-[#163a70]" />
                       <FramerButtonText>Watch Classes</FramerButtonText>
                     </Link>
-                    <a
-                      href="#contact"
+                    <Link
+                      href={`/contact?course=${encodeURIComponent(course.slug)}`}
                       className="py-2.5 px-3 rounded-xl bg-[#111318]/80 hover:bg-[#111318] text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors border border-white/25 group/enq"
                     >
                       <span>Enquire</span>
                       <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover/enq:translate-x-0.5 group-hover/enq:-translate-y-0.5" />
-                    </a>
+                    </Link>
                   </div>
                 </div>
               </motion.div>

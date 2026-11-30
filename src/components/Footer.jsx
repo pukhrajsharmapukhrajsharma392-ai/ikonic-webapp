@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { INSTITUTE_INFO } from '../data/content';
 import { Reveal } from './motion/LerovaMotion';
 import { LogoRuleTitle } from './BrandMotifs';
@@ -12,7 +13,11 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-[#dce3f0]">
           <div className="md:col-span-5 flex flex-col justify-between">
             <div>
-              <a href="/#home" className="inline-flex items-center gap-4 mb-5 group" aria-label="Ikonic Education Home">
+              <Link
+                href="/"
+                className="inline-flex items-center gap-4 mb-5 group"
+                aria-label="Ikonic Education Home"
+              >
                 <img
                   src={INSTITUTE_INFO.logo}
                   alt="Ikonic Education logo"
@@ -26,7 +31,7 @@ export default function Footer() {
                     <LogoRuleTitle subtitle="ACADEMY OF COMMERCE & ARTS" />
                   </div>
                 </div>
-              </a>
+              </Link>
 
               <p className="text-sm text-[#4b5565] max-w-sm mb-4 leading-relaxed">
                 {INSTITUTE_INFO.tagline}
@@ -37,8 +42,20 @@ export default function Footer() {
               </p>
               <p className="text-xs text-[#4b5565] leading-relaxed mt-1">
                 <strong className="text-[#111318]">Phone / WhatsApp:</strong>{' '}
-                <a href={INSTITUTE_INFO.contact.phoneHref} className="text-[#163a70] font-semibold hover:underline">
+                <a
+                  href={INSTITUTE_INFO.contact.phoneHref}
+                  className="text-[#163a70] font-semibold hover:underline"
+                >
                   {INSTITUTE_INFO.contact.phone}
+                </a>
+                {' · '}
+                <a
+                  href={INSTITUTE_INFO.contact.whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#163a70] font-semibold hover:underline"
+                >
+                  Chat on WhatsApp
                 </a>
               </p>
             </div>
@@ -46,25 +63,57 @@ export default function Footer() {
 
           <div className="md:col-span-2 md:col-start-7">
             <h4 className="text-xs font-bold uppercase tracking-wider text-[#111318] mb-4">
-              Sections
+              Pages
             </h4>
             <ul className="space-y-2.5 text-sm text-[#4b5565]">
-              <li><a href="/#home" className="hover:text-[#163a70] transition-colors">Home</a></li>
-              <li><a href="/#about" className="hover:text-[#163a70] transition-colors">About Institute</a></li>
-              <li><a href="/#courses" className="hover:text-[#163a70] transition-colors">Courses & Subjects</a></li>
-              <li><a href="/#why-choose-us" className="hover:text-[#163a70] transition-colors">Why Choose Us</a></li>
+              <li>
+                <Link href="/" className="hover:text-[#163a70] transition-colors">
+                  Home
+                </Link>
+              </li>
+              <li>
+                <Link href="/about" className="hover:text-[#163a70] transition-colors">
+                  About Institute
+                </Link>
+              </li>
+              <li>
+                <Link href="/services" className="hover:text-[#163a70] transition-colors">
+                  Services & Courses
+                </Link>
+              </li>
+              <li>
+                <Link href="/contact" className="hover:text-[#163a70] transition-colors">
+                  Contact & Visit
+                </Link>
+              </li>
             </ul>
           </div>
 
           <div className="md:col-span-2">
             <h4 className="text-xs font-bold uppercase tracking-wider text-[#111318] mb-4">
-              Courses & Subjects
+              Programs
             </h4>
             <ul className="space-y-2.5 text-sm text-[#4b5565]">
-              <li><a href="/learn/11th-12th-commerce" className="hover:text-[#163a70] transition-colors">11th & 12th Commerce</a></li>
-              <li><a href="/learn/11th-12th-arts" className="hover:text-[#163a70] transition-colors">11th & 12th Arts</a></li>
-              <li><a href="/learn/bba" className="hover:text-[#163a70] transition-colors">BBA, BE & CA Support</a></li>
-              <li><a href="/learn/ip-cs" className="hover:text-[#163a70] transition-colors">IP, CS, Accounts & English</a></li>
+              <li>
+                <Link href="/learn/11th-12th-commerce" className="hover:text-[#163a70] transition-colors">
+                  11th & 12th Commerce
+                </Link>
+              </li>
+              <li>
+                <Link href="/learn/11th-12th-arts" className="hover:text-[#163a70] transition-colors">
+                  11th & 12th Arts
+                </Link>
+              </li>
+              <li>
+                <Link href="/learn/bba" className="hover:text-[#163a70] transition-colors">
+                  BBA, BE & CA Support
+                </Link>
+              </li>
+              <li>
+                <Link href="/learn/ip-cs" className="hover:text-[#163a70] transition-colors">
+                  IP, CS, Accounts & English
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -73,10 +122,27 @@ export default function Footer() {
               Institute
             </h4>
             <ul className="space-y-2.5 text-sm text-[#4b5565]">
-              <li><a href="/#teachers" className="hover:text-[#163a70] transition-colors">Our Teachers</a></li>
-              <li><a href="/login" className="hover:text-[#163a70] transition-colors">Student Portal</a></li>
-              <li><a href="/admin" className="hover:text-[#163a70] transition-colors">Admin Studio</a></li>
-              <li className="text-[#163a70] font-semibold">4.8+ Rating on Justdial</li>
+              <li>
+                <Link href="/about#teachers" className="hover:text-[#163a70] transition-colors">
+                  Our Teachers
+                </Link>
+              </li>
+              <li>
+                <Link href="/services#faq" className="hover:text-[#163a70] transition-colors">
+                  Parent & Student FAQ
+                </Link>
+              </li>
+              <li>
+                <Link href="/login" className="hover:text-[#163a70] transition-colors">
+                  Student Portal
+                </Link>
+              </li>
+              <li>
+                <Link href="/admin" className="hover:text-[#163a70] transition-colors">
+                  Admin Studio
+                </Link>
+              </li>
+              <li className="text-[#163a70] font-semibold">{INSTITUTE_INFO.justdialRating}</li>
             </ul>
           </div>
         </div>

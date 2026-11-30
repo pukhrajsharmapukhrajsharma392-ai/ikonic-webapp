@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 
 /**
- * Generates robots.txt policy allowing public landing/auth pages
+ * Generates robots.txt policy allowing public marketing/auth pages
  * while blocking authenticated student, admin, and API routes.
  */
 export default function robots(): MetadataRoute.Robots {
@@ -13,7 +13,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/login'],
+        allow: ['/', '/about', '/services', '/contact', '/login'],
         disallow: ['/admin', '/dashboard', '/learn', '/register-profile', '/api/'],
       },
     ],

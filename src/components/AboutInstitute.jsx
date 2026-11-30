@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { ArrowUpRight, Compass, HeartHandshake, BookOpenCheck } from 'lucide-react';
 import { INSTITUTE_INFO } from '../data/content';
 import { Reveal, StaggerGrid, StaggerItem, FramerButtonText } from './motion/LerovaMotion';
@@ -29,13 +30,13 @@ export default function AboutInstitute() {
               </p>
             </div>
 
-            <a
-              href="#courses"
+            <Link
+              href="/services"
               className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#111318] hover:bg-[#163a70] text-white text-xs font-semibold transition-all btn-framer shrink-0 self-start md:self-end whitespace-nowrap group"
             >
-              <FramerButtonText>View Courses</FramerButtonText>
+              <FramerButtonText>Explore Services</FramerButtonText>
               <ArrowUpRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-            </a>
+            </Link>
           </div>
         </Reveal>
 
@@ -82,13 +83,13 @@ export default function AboutInstitute() {
 
             <div className="relative z-10 mt-8 pt-5 border-t border-white/20 flex items-center justify-between text-xs text-white/80">
               <span>Dedicated academic leadership</span>
-              <a
-                href="#teachers"
+              <Link
+                href="/about#teachers"
                 className="text-white font-semibold hover:underline inline-flex items-center gap-1 group/link"
               >
                 <span>Meet Our Teachers</span>
                 <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5" />
-              </a>
+              </Link>
             </div>
           </StaggerItem>
 

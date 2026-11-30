@@ -28,12 +28,102 @@ export const INSTITUTE_INFO = {
 };
 
 export const NAV_LINKS = [
-  { label: 'Home', href: '/#home', active: true },
-  { label: 'About', href: '/#about' },
-  { label: 'Courses', href: '/#courses' },
-  { label: 'Why Choose Us', href: '/#why-choose-us' },
-  { label: 'Teachers', href: '/#teachers' },
-  { label: 'Contact', href: '/#contact' },
+  { label: 'Home', href: '/' },
+  { label: 'About', href: '/about' },
+  { label: 'Services', href: '/services' },
+  { label: 'Contact', href: '/contact' },
+];
+
+export const INSTITUTE_STATS = [
+  { value: 'Est. 2016', label: 'Trusted in JNV Colony, Bikaner' },
+  { value: '4.8+ ★', label: 'Student & Parent Rating on Justdial' },
+  { value: '9 Programs', label: '11th–12th, BBA, BE, CA, IP & CS' },
+  { value: 'Offline + Online', label: 'Classroom & Protected Video Portal' },
+];
+
+export const VISION_MISSION = [
+  {
+    tag: '{ our mission }',
+    title: 'Concept Clarity Over Rote Learning',
+    description:
+      'To empower every Class 11th & 12th, college, and professional track student in Bikaner with interactive two-way teaching, step-by-step practice, and approachable mentorship that builds lasting academic confidence.',
+    highlights: [
+      'Small, focused batches for individual doubt resolution',
+      'Structured classroom notes paired with online video access',
+      'Positive academic attitude and steady grade growth',
+    ],
+  },
+  {
+    tag: '{ our vision }',
+    title: 'Complete Academic & Holistic Growth',
+    description:
+      'To serve as Bikaner’s premier Complete Education Unit — bridging school foundations in Arts, Commerce, and Computer Science with higher education mentoring for BBA, BE, and CA alongside trips, sports, and teamwork.',
+    highlights: [
+      'Dedicated subject specialists led by Rohit Sir since 2016',
+      'Seamless offline campus + protected online learning portal',
+      'Encouraging student activities beyond routine textbooks',
+    ],
+  },
+];
+
+export const SERVICE_PILLARS = [
+  {
+    tag: '{ offline classroom }',
+    title: 'JNV Colony Campus Coaching',
+    badge: 'In-Person · Bikaner',
+    description:
+      'Interactive classroom sessions near PNB Bank in JNV Colony with whiteboard problem-solving, regular class tests, and direct faculty interaction.',
+    features: [
+      'Face-to-face concept explanations & live Q&A',
+      'Regular homework check-ins and exam-writing practice',
+      'Dedicated Class 11th & 12th Arts, Commerce & Higher Ed batches',
+    ],
+  },
+  {
+    tag: '{ online classes & portal }',
+    title: 'Protected Online Video Learning',
+    badge: 'Digital Portal',
+    description:
+      'Authenticated student portal offering structured video modules and unlisted lesson classes so students can revise tough concepts anytime.',
+    features: [
+      'Role-protected student portal with lesson progress tracking',
+      'Structured module playlists across 9 courses & subjects',
+      'Ideal for revision, hybrid learners, and remote support',
+    ],
+  },
+  {
+    tag: '{ practical & exam prep }',
+    title: 'IP, CS, Accounts & Core Mastery',
+    badge: 'Focused Support',
+    description:
+      'Specialized subject guidance led by Praveen Sir (IP & CS), Neha Ma’am (English), and Rohit Sir’s Commerce & Accountancy team.',
+    features: [
+      'Practical Informatics Practices (IP) & Computer Science (CS)',
+      'Step-by-step Accountancy & CA/Commerce fundamentals',
+      'Grammar, comprehension, and structured board/university prep',
+    ],
+  },
+];
+
+export const ADMISSION_STEPS = [
+  {
+    step: '01',
+    title: 'Choose Track & Counselling',
+    description:
+      'Connect via our Contact page or visit JNV Colony to meet Rohit Sir and confirm your school, college, or subject batch.',
+  },
+  {
+    step: '02',
+    title: 'Join Offline or Online Classes',
+    description:
+      'Enroll in classroom sessions in Bikaner, opt for online classes, or combine both for continuous revision.',
+  },
+  {
+    step: '03',
+    title: 'Unlock Student Video Portal',
+    description:
+      'Sign in at the Student Portal to complete your profile, watch course modules, and track lesson progress.',
+  },
 ];
 
 export const HERO_PILLARS = [

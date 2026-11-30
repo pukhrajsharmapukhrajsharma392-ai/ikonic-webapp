@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { ArrowUpRight, GraduationCap } from 'lucide-react';
 import { TEACHERS } from '../data/content';
 import { Reveal, StaggerGrid, StaggerItem, FramerButtonText } from './motion/LerovaMotion';
@@ -24,13 +25,13 @@ export default function Teachers() {
             </p>
           </div>
 
-          <a
-            href="#contact"
+          <Link
+            href="/contact"
             className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#111318] hover:bg-[#163a70] text-white text-xs font-semibold transition-all btn-framer self-start md:self-end whitespace-nowrap group"
           >
             <FramerButtonText>Connect With Faculty</FramerButtonText>
             <ArrowUpRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-          </a>
+          </Link>
         </Reveal>
 
         {/* 5 Teachers Grid in Primary Navy Blue, Black, and White */}

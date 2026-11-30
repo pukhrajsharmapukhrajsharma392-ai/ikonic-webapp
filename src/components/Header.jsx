@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowUpRight, X, ShieldCheck, LogOut, LayoutDashboard } from 'lucide-react';
@@ -9,6 +10,7 @@ import { NAV_LINKS, INSTITUTE_INFO } from '../data/content';
 import { FRAMER_EASE, FramerButtonText } from './motion/LerovaMotion';
 
 export default function Header() {
+  const pathname = usePathname();
   const { data: session } = useSession();
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -20,6 +22,24 @@ export default function Header() {
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
+  const isRouteActive = (href) => {
+    if (href === '/') return pathname === '/';
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
 
   const isAdmin = session?.user?.role === 'ADMIN';
 
@@ -35,7 +55,11 @@ export default function Header() {
         }`}
       >
         <div className="max-w-[1400px] mx-auto flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2.5 group whitespace-nowrap shrink-0" aria-label="Ikonic Education Home">
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 group whitespace-nowrap shrink-0"
+            aria-label="Ikonic Education Home"
+          >
             <img
               src={INSTITUTE_INFO.logo}
               alt="Ikonic Education logo"
@@ -51,20 +75,27 @@ export default function Header() {
             </div>
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-1 bg-[#f2f5fb] px-2 py-1 rounded-full border border-[#dce3f0]">
-            {NAV_LINKS.map((link) => (
-              <a
-                key={link.label}
-                href={link.href}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-tight whitespace-nowrap transition-all duration-200 ${
-                  link.active
-                    ? 'bg-[#163a70] text-white shadow-sm'
-                    : 'text-[#4b5565] hover:text-[#111318] hover:bg-white'
-                }`}
-              >
-                {link.label}
-              </a>
-            ))}
+          <nav
+            aria-label="Primary Navigation"
+            className="hidden lg:flex items-center gap-1 bg-[#f2f5fb] px-2 py-1 rounded-full border border-[#dce3f0]"
+          >
+            {NAV_LINKS.map((link) => {
+              const active = isRouteActive(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={`px-4 py-1.5 rounded-full text-xs font-semibold tracking-tight whitespace-nowrap transition-all duration-200 ${
+                    active
+                      ? 'bg-[#163a70] text-white shadow-sm'
+                      : 'text-[#4b5565] hover:text-[#111318] hover:bg-white'
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -90,6 +121,7 @@ export default function Header() {
                   onClick={() => signOut({ callbackUrl: '/' })}
                   className="hidden md:inline-flex p-2 rounded-full bg-[#f2f5fb] hover:bg-[#dce3f0] text-[#111318] border border-[#dce3f0] transition-transform hover:scale-105"
                   title="Sign out"
+                  aria-label="Sign out"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                 </button>
@@ -107,7 +139,7 @@ export default function Header() {
             <button
               onClick={() => setMobileMenuOpen(true)}
               className="lg:hidden bg-[#111318] hover:bg-[#163a70] text-white px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 btn-framer whitespace-nowrap group transition-colors"
-              aria-label="Open menu"
+              aria-label="Open navigation menu"
             >
               <FramerButtonText>Menu</FramerButtonText>
               <span className="text-white/75 transition-transform duration-300 group-hover:rotate-90">+</span>
@@ -127,7 +159,11 @@ export default function Header() {
             className="fixed top-3 left-0 right-0 z-50 px-4 pointer-events-none"
           >
             <div className="max-w-[960px] mx-auto bg-white/95 backdrop-blur-lg rounded-full px-4 py-1.5 border border-[#dce3f0] shadow-lg shadow-[#0d2244]/10 flex items-center justify-between pointer-events-auto">
-              <Link href="/" className="flex items-center gap-2 pl-1 group whitespace-nowrap" aria-label="Ikonic Education Home">
+              <Link
+                href="/"
+                className="flex items-center gap-2 pl-1 group whitespace-nowrap"
+                aria-label="Ikonic Education Home"
+              >
                 <img
                   src={INSTITUTE_INFO.logo}
                   alt="Ikonic Education logo"
@@ -138,20 +174,25 @@ export default function Header() {
                 </span>
               </Link>
 
-              <div className="hidden md:flex items-center gap-1">
-                <a href="/#about" className="px-3 py-1 rounded-full text-xs font-medium text-[#4b5565] hover:text-[#163a70] hover:bg-[#f2f5fb] whitespace-nowrap">
-                  About
-                </a>
-                <a href="/#courses" className="px-3 py-1 rounded-full text-xs font-medium text-[#4b5565] hover:text-[#163a70] hover:bg-[#f2f5fb] whitespace-nowrap">
-                  Courses
-                </a>
-                <a href="/#teachers" className="px-3 py-1 rounded-full text-xs font-medium text-[#4b5565] hover:text-[#163a70] hover:bg-[#f2f5fb] whitespace-nowrap">
-                  Teachers
-                </a>
-                <a href="/#contact" className="px-3 py-1 rounded-full text-xs font-medium text-[#4b5565] hover:text-[#163a70] hover:bg-[#f2f5fb] whitespace-nowrap">
-                  Contact
-                </a>
-              </div>
+              <nav aria-label="Compact Navigation" className="hidden md:flex items-center gap-1">
+                {NAV_LINKS.map((link) => {
+                  const active = isRouteActive(link.href);
+                  return (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      aria-current={active ? 'page' : undefined}
+                      className={`px-3.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
+                        active
+                          ? 'bg-[#163a70] text-white shadow-sm'
+                          : 'text-[#4b5565] hover:text-[#163a70] hover:bg-[#f2f5fb]'
+                      }`}
+                    >
+                      {link.label}
+                    </Link>
+                  );
+                })}
+              </nav>
 
               <div className="flex items-center gap-2">
                 <Link
@@ -164,7 +205,8 @@ export default function Header() {
                 </Link>
                 <button
                   onClick={() => setMobileMenuOpen(true)}
-                  className="bg-[#111318] hover:bg-[#163a70] text-white px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 btn-framer whitespace-nowrap group transition-colors"
+                  className="md:hidden bg-[#111318] hover:bg-[#163a70] text-white px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 btn-framer whitespace-nowrap group transition-colors"
+                  aria-label="Open navigation menu"
                 >
                   <FramerButtonText>Menu</FramerButtonText>
                   <span className="text-white/70 transition-transform duration-300 group-hover:rotate-90">+</span>
@@ -183,6 +225,7 @@ export default function Header() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22 }}
+            onClick={() => setMobileMenuOpen(false)}
             className="fixed inset-0 z-50 bg-[#0d2244]/50 backdrop-blur-sm flex justify-end"
           >
             <motion.div
@@ -190,11 +233,16 @@ export default function Header() {
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+              onClick={(e) => e.stopPropagation()}
               className="w-full max-w-sm bg-white h-full p-6 flex flex-col justify-between shadow-2xl border-l-4 border-[#163a70]"
             >
               <div>
                 <div className="flex items-center justify-between pb-6 border-b border-[#dce3f0]">
-                  <div className="flex items-center gap-2.5">
+                  <Link
+                    href="/"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-2.5"
+                  >
                     <img
                       src={INSTITUTE_INFO.logo}
                       alt="Ikonic Education logo"
@@ -203,32 +251,47 @@ export default function Header() {
                     <span className="font-sans font-bold text-base tracking-tight text-[#111318]">
                       Ikonic <span className="text-[#163a70]">Education</span>
                     </span>
-                  </div>
+                  </Link>
                   <button
                     onClick={() => setMobileMenuOpen(false)}
                     className="w-9 h-9 rounded-full bg-[#f2f5fb] hover:bg-[#163a70] hover:text-white flex items-center justify-center text-[#111318] transition-all"
-                    aria-label="Close menu"
+                    aria-label="Close navigation menu"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="py-6 flex flex-col gap-2">
-                  {NAV_LINKS.map((link, idx) => (
-                    <motion.a
-                      key={link.label}
-                      href={link.href}
-                      initial={{ opacity: 0, x: 18 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.05 + idx * 0.04, duration: 0.3, ease: FRAMER_EASE }}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="px-4 py-3 rounded-xl text-base font-medium text-[#111318] hover:bg-[#f2f5fb] hover:text-[#163a70] transition-colors flex items-center justify-between group"
-                    >
-                      <span>{link.label}</span>
-                      <ArrowUpRight className="w-4 h-4 text-[#163a70] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                    </motion.a>
-                  ))}
-                </div>
+                <nav aria-label="Mobile Navigation" className="py-6 flex flex-col gap-2">
+                  {NAV_LINKS.map((link, idx) => {
+                    const active = isRouteActive(link.href);
+                    return (
+                      <motion.div
+                        key={link.href}
+                        initial={{ opacity: 0, x: 18 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.04 + idx * 0.04, duration: 0.28, ease: FRAMER_EASE }}
+                      >
+                        <Link
+                          href={link.href}
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className={`px-4 py-3.5 rounded-xl text-base font-semibold transition-colors flex items-center justify-between group ${
+                            active
+                              ? 'bg-[#163a70] text-white shadow-sm'
+                              : 'text-[#111318] hover:bg-[#f2f5fb] hover:text-[#163a70]'
+                          }`}
+                        >
+                          <span>{link.label}</span>
+                          <ArrowUpRight
+                            className={`w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${
+                              active ? 'text-white' : 'text-[#163a70]'
+                            }`}
+                          />
+                        </Link>
+                      </motion.div>
+                    );
+                  })}
+                </nav>
               </div>
 
               <div className="pt-6 border-t border-[#dce3f0] flex flex-col gap-2.5">

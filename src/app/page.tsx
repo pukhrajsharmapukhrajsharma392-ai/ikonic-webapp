@@ -1,33 +1,26 @@
-import Header from '@/components/Header';
+import type { Metadata } from 'next';
+import PageShell from '@/components/layout/PageShell';
 import Hero from '@/components/Hero';
 import HighlightsMarquee from '@/components/HighlightsMarquee';
-import AboutInstitute from '@/components/AboutInstitute';
-import Courses from '@/components/Courses';
+import HomeOverview from '@/components/sections/HomeOverview';
 import WhyChooseUs from '@/components/WhyChooseUs';
-import StudentLife from '@/components/StudentLife';
-import Teachers from '@/components/Teachers';
-import FAQ from '@/components/FAQ';
-import Contact from '@/components/Contact';
 import FinalCTA from '@/components/FinalCTA';
-import Footer from '@/components/Footer';
+
+export const metadata: Metadata = {
+  title: 'Ikonic Education — Coaching & Academic Institute in Bikaner',
+  description:
+    'Trusted tutorial and academic coaching institute in JNV Colony, Bikaner (Est. 2016) offering 11th & 12th (Arts & Commerce), BBA, BE, CA, Commerce, Accounts, English, and IP & CS classes offline and online.',
+  alternates: { canonical: '/' },
+};
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-[#f4f6fa] text-[#111318] selection:bg-[#163a70] selection:text-white">
-      <Header />
-      <main>
-        <Hero />
-        <HighlightsMarquee />
-        <AboutInstitute />
-        <Courses />
-        <WhyChooseUs />
-        <StudentLife />
-        <Teachers />
-        <FAQ />
-        <Contact />
-        <FinalCTA />
-      </main>
-      <Footer />
-    </div>
+    <PageShell>
+      <Hero />
+      <HighlightsMarquee />
+      <HomeOverview />
+      <WhyChooseUs />
+      <FinalCTA />
+    </PageShell>
   );
 }

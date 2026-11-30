@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus } from 'lucide-react';
 import { HERO_PILLARS, INSTITUTE_INFO } from '../data/content';
@@ -87,19 +88,19 @@ export default function Hero() {
                 transition={{ duration: 0.65, delay: 0.26, ease: FRAMER_EASE }}
                 className="flex flex-wrap items-center gap-3 mb-5 sm:mb-7"
               >
-                <a
-                  href="#courses"
+                <Link
+                  href="/services"
                   className="px-6 py-3 rounded-full bg-white text-[#111318] hover:bg-[#eaf0fa] font-semibold text-xs sm:text-sm tracking-tight btn-framer shadow-md whitespace-nowrap group"
                 >
-                  <FramerButtonText>Explore Courses</FramerButtonText>
-                </a>
+                  <FramerButtonText>Explore Services</FramerButtonText>
+                </Link>
 
-                <a
-                  href="#contact"
+                <Link
+                  href="/contact"
                   className="px-6 py-3 rounded-full bg-[#111318]/80 hover:bg-[#111318] text-white backdrop-blur-md border border-white/30 font-semibold text-xs sm:text-sm tracking-tight transition-all duration-200 whitespace-nowrap group"
                 >
                   <FramerButtonText>Visit Campus</FramerButtonText>
-                </a>
+                </Link>
               </motion.div>
 
               <motion.p
