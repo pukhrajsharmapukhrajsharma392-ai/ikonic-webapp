@@ -2,18 +2,37 @@ import { getServerSession } from 'next-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authOptions } from '@/lib/auth';
+import { authorizeLessonAccess, LessonAccessError } from '@/lib/auth-helpers';
 import { attachCorsHeaders, enforceCors } from '@/lib/cors';
 import { prisma } from '@/lib/prisma';
-import { applyRateLimitHeaders, checkRateLimit, rateLimitErrorResponse } from '@/lib/rate-limit';
+import {
+  applyRateLimitHeaders,
+  checkRateLimit,
+  rateLimitErrorResponse,
+  type RateLimitResult,
+} from '@/lib/rate-limit';
 
 const progressSchema = z.object({
   completed: z.boolean().optional(),
   lastPositionSec: z.number().int().min(0).max(86400).optional(),
 });
 
+function jsonWithSecurityHeaders(
+  req: NextRequest,
+  limit: RateLimitResult,
+  body: unknown,
+  status = 200
+) {
+  return applyRateLimitHeaders(
+    attachCorsHeaders(req, NextResponse.json(body, { status })),
+    limit
+  );
+}
+
 /**
  * Protected lesson stream metadata endpoint.
- * Returns the unlisted YouTube Video ID ONLY to authenticated, profile-verified users.
+ * Returns the unlisted YouTube Video ID ONLY to authenticated admins or
+ * profile-verified students with an ACTIVE enrollment in a published course.
  */
 export async function GET(
   req: NextRequest,
@@ -31,25 +50,15 @@ export async function GET(
 
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
-    return applyRateLimitHeaders(
-      attachCorsHeaders(
-        req,
-        NextResponse.json({ error: 'Authentication required' }, { status: 401 })
-      ),
-      limit
-    );
+    return jsonWithSecurityHeaders(req, limit, { error: 'Authentication required' }, 401);
   }
 
   if (session.user.role !== 'ADMIN' && !session.user.registrationCompleted) {
-    return applyRateLimitHeaders(
-      attachCorsHeaders(
-        req,
-        NextResponse.json(
-          { error: 'Please complete student registration to watch classes.' },
-          { status: 403 }
-        )
-      ),
-      limit
+    return jsonWithSecurityHeaders(
+      req,
+      limit,
+      { error: 'Please complete student registration to watch classes.' },
+      403
     );
   }
 
@@ -59,7 +68,7 @@ export async function GET(
       module: {
         include: {
           course: {
-            select: { id: true, slug: true, title: true },
+            select: { id: true, slug: true, title: true, published: true },
           },
         },
       },
@@ -73,34 +82,21 @@ export async function GET(
     },
   });
 
-  if (!lesson || (!lesson.isPublished && session.user.role !== 'ADMIN')) {
-    return applyRateLimitHeaders(
-      attachCorsHeaders(req, NextResponse.json({ error: 'Lesson not found' }, { status: 404 })),
-      limit
-    );
+  const isAdmin = session.user.role === 'ADMIN';
+  if (!lesson || (!isAdmin && (!lesson.isPublished || !lesson.module.course.published))) {
+    return jsonWithSecurityHeaders(req, limit, { error: 'Lesson not found' }, 404);
   }
 
-  // Ensure student has active enrollment (auto-create enrollment if accessing course portal)
-  if (session.user.role !== 'ADMIN') {
-    const enrollment = await prisma.enrollment.findUnique({
-      where: {
-        userId_courseId: {
-          userId: session.user.id,
-          courseId: lesson.module.course.id,
-        },
-      },
-    });
-    if (!enrollment) {
-      return applyRateLimitHeaders(
-        attachCorsHeaders(
-          req,
-          NextResponse.json(
-            { error: 'Please enroll in this course from your dashboard to access its lessons.' },
-            { status: 403 }
-          )
-        ),
-        limit
-      );
+  if (!isAdmin) {
+    try {
+      await authorizeLessonAccess(session.user.id, lesson.id);
+    } catch (err) {
+      const message =
+        err instanceof LessonAccessError
+          ? err.message
+          : 'Please enroll in this course from your dashboard to access its lessons.';
+      const status = err instanceof LessonAccessError ? err.status : 403;
+      return jsonWithSecurityHeaders(req, limit, { error: message }, status);
     }
   }
 
@@ -113,25 +109,23 @@ export async function GET(
     },
   });
 
-  return applyRateLimitHeaders(
-    attachCorsHeaders(
-      req,
-      NextResponse.json({
-        lesson: {
-          id: lesson.id,
-          title: lesson.title,
-          summary: lesson.summary,
-          durationLabel: lesson.durationLabel,
-          moduleTitle: lesson.module.title,
-          course: lesson.module.course,
-          youtubeVideoId: lesson.videoLink?.youtubeVideoId ?? null,
-          visibility: lesson.videoLink?.visibility ?? 'UNLISTED',
-        },
-        progress: progress ?? { completed: false, lastPositionSec: 0 },
-      })
-    ),
-    limit
-  );
+  return jsonWithSecurityHeaders(req, limit, {
+    lesson: {
+      id: lesson.id,
+      title: lesson.title,
+      summary: lesson.summary,
+      durationLabel: lesson.durationLabel,
+      moduleTitle: lesson.module.title,
+      course: {
+        id: lesson.module.course.id,
+        slug: lesson.module.course.slug,
+        title: lesson.module.course.title,
+      },
+      youtubeVideoId: lesson.videoLink?.youtubeVideoId ?? null,
+      visibility: lesson.videoLink?.visibility ?? 'UNLISTED',
+    },
+    progress: progress ?? { completed: false, lastPositionSec: 0 },
+  });
 }
 
 export async function PATCH(
@@ -150,20 +144,66 @@ export async function PATCH(
 
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
-    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    return jsonWithSecurityHeaders(req, limit, { error: 'Authentication required' }, 401);
   }
 
-  const body = await req.json();
+  const isAdmin = session.user.role === 'ADMIN';
+  if (!isAdmin && !session.user.registrationCompleted) {
+    return jsonWithSecurityHeaders(
+      req,
+      limit,
+      { error: 'Please complete student registration before updating progress.' },
+      403
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return jsonWithSecurityHeaders(req, limit, { error: 'Invalid JSON request body' }, 400);
+  }
+
   const parsed = progressSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Invalid progress payload' }, { status: 400 });
+    return jsonWithSecurityHeaders(req, limit, { error: 'Invalid progress payload' }, 400);
+  }
+
+  const lesson = await prisma.lesson.findUnique({
+    where: { id: params.lessonId },
+    select: {
+      id: true,
+      isPublished: true,
+      module: {
+        select: {
+          course: { select: { published: true } },
+        },
+      },
+    },
+  });
+
+  if (!lesson || (!isAdmin && (!lesson.isPublished || !lesson.module.course.published))) {
+    return jsonWithSecurityHeaders(req, limit, { error: 'Lesson not found' }, 404);
+  }
+
+  if (!isAdmin) {
+    try {
+      await authorizeLessonAccess(session.user.id, lesson.id);
+    } catch (err) {
+      const message =
+        err instanceof LessonAccessError
+          ? err.message
+          : 'Unauthorized: Student is not actively enrolled or course is unpublished.';
+      const status = err instanceof LessonAccessError ? err.status : 403;
+      return jsonWithSecurityHeaders(req, limit, { error: message }, status);
+    }
   }
 
   const progress = await prisma.lessonProgress.upsert({
     where: {
       userId_lessonId: {
         userId: session.user.id,
-        lessonId: params.lessonId,
+        lessonId: lesson.id,
       },
     },
     update: {
@@ -174,14 +214,11 @@ export async function PATCH(
     },
     create: {
       userId: session.user.id,
-      lessonId: params.lessonId,
+      lessonId: lesson.id,
       completed: parsed.data.completed ?? false,
       lastPositionSec: parsed.data.lastPositionSec ?? 0,
     },
   });
 
-  return applyRateLimitHeaders(
-    attachCorsHeaders(req, NextResponse.json({ progress })),
-    limit
-  );
+  return jsonWithSecurityHeaders(req, limit, { progress });
 }

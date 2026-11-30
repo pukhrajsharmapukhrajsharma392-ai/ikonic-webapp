@@ -23,6 +23,7 @@ export default async function DashboardPage({
     include: {
       studentProfile: true,
       enrollments: {
+        where: { status: 'ACTIVE', course: { published: true } },
         include: {
           course: {
             include: {

@@ -44,7 +44,7 @@ export default async function LearnCoursePage({
     notFound();
   }
 
-  // Ensure student enrollment exists or auto-enroll when accessing from dashboard/courses
+  // Ensure student has an ACTIVE enrollment before granting video access
   let isEnrolled = session.user.role === 'ADMIN';
   if (!isEnrolled) {
     const existingEnrollment = await prisma.enrollment.findUnique({
@@ -55,7 +55,7 @@ export default async function LearnCoursePage({
         },
       },
     });
-    isEnrolled = !!existingEnrollment;
+    isEnrolled = existingEnrollment?.status === 'ACTIVE';
   }
 
   const progressRecords = await prisma.lessonProgress.findMany({
