@@ -62,6 +62,24 @@ export async function POST(req: NextRequest) {
 
     const data = parsed.data;
     const normalizedEmail = data.email.trim().toLowerCase();
+    const adminEmails = getAdminEmailSet();
+    const isAdminEmail = adminEmails.has(normalizedEmail);
+
+    if (isAdminEmail) {
+      return applyRateLimitHeaders(
+        attachCorsHeaders(
+          req,
+          NextResponse.json(
+            {
+              error:
+                'Admin accounts cannot be created via public registration. Please use OAuth.',
+            },
+            { status: 403 }
+          )
+        ),
+        limit
+      );
+    }
 
     const existing = await prisma.user.findUnique({
       where: { email: normalizedEmail },
@@ -80,8 +98,8 @@ export async function POST(req: NextRequest) {
     }
 
     const passwordHash = await bcrypt.hash(data.password, 12);
-    const adminEmails = getAdminEmailSet();
-    const role = adminEmails.has(normalizedEmail) ? 'ADMIN' : 'STUDENT';
+    // Proceed strictly with default STUDENT role on public registration
+    const role = 'STUDENT';
 
     const createdUser = await prisma.user.create({
       data: {

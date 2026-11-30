@@ -27,7 +27,9 @@ export const authOptions: NextAuthOptions = {
       profile(profile) {
         const adminEmails = getAdminEmailSet();
         const normalizedEmail = (profile.email ?? '').toLowerCase();
-        const role: UserRole = adminEmails.has(normalizedEmail) ? 'ADMIN' : 'STUDENT';
+        const isVerifiedAdmin =
+          adminEmails.has(normalizedEmail) && Boolean(profile.email_verified);
+        const role: UserRole = isVerifiedAdmin ? 'ADMIN' : 'STUDENT';
         return {
           id: profile.sub,
           name: profile.name,
@@ -76,13 +78,18 @@ export const authOptions: NextAuthOptions = {
     }),
   ],
   callbacks: {
-    async signIn({ user }) {
+    async signIn({ user, account, profile }) {
       if (!user.email) return false;
       const adminEmails = getAdminEmailSet();
       const normalized = user.email.toLowerCase();
 
-      if (adminEmails.has(normalized)) {
-        // Ensure admin email always retains ADMIN privileges in DB
+      if (adminEmails.has(normalized) && account?.provider === 'google') {
+        const emailVerified = Boolean(
+          (profile as { email_verified?: boolean } | undefined)?.email_verified
+        );
+        if (!emailVerified) return false;
+
+        // Ensure verified OAuth admin email retains ADMIN privileges in DB
         await prisma.user
           .updateMany({
             where: { email: normalized },
