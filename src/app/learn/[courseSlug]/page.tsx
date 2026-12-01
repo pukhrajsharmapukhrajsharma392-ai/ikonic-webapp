@@ -46,6 +46,7 @@ export default async function LearnCoursePage({
 
   // Ensure student has an ACTIVE enrollment before granting video access
   let isEnrolled = session.user.role === 'ADMIN';
+  let enrollmentStatus = isEnrolled ? 'ACTIVE' : 'NONE';
   if (!isEnrolled) {
     const existingEnrollment = await prisma.enrollment.findUnique({
       where: {
@@ -55,6 +56,7 @@ export default async function LearnCoursePage({
         },
       },
     });
+    enrollmentStatus = existingEnrollment?.status ?? 'NONE';
     isEnrolled = existingEnrollment?.status === 'ACTIVE';
   }
 
@@ -77,6 +79,7 @@ export default async function LearnCoursePage({
         modules: course.modules,
       }}
       isEnrolled={isEnrolled}
+      enrollmentStatus={enrollmentStatus}
       initialCompletedIds={completedLessonIds}
       isAdmin={session.user.role === 'ADMIN'}
     />

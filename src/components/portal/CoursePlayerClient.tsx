@@ -38,6 +38,7 @@ interface CoursePlayerClientProps {
     modules: CourseModule[];
   };
   isEnrolled: boolean;
+  enrollmentStatus?: string;
   initialCompletedIds: string[];
   isAdmin: boolean;
 }
@@ -55,6 +56,7 @@ interface LoadedLessonStream {
 export default function CoursePlayerClient({
   course,
   isEnrolled,
+  enrollmentStatus = 'NONE',
   initialCompletedIds,
   isAdmin,
 }: CoursePlayerClientProps) {
@@ -68,6 +70,7 @@ export default function CoursePlayerClient({
   const [loadingLesson, setLoadingLesson] = useState(false);
   const [error, setError] = useState('');
   const [enrolling, setEnrolling] = useState(false);
+  const [requestStatus, setRequestStatus] = useState(enrollmentStatus);
 
   const loadLesson = useCallback(async (lessonId: string) => {
     if (!lessonId) return;
@@ -143,15 +146,23 @@ export default function CoursePlayerClient({
 
   const handleEnrollNow = async () => {
     setEnrolling(true);
-    const res = await fetch('/api/enrollments', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ courseId: course.id }),
-    });
-    if (res.ok) {
-      router.refresh();
+    setError('');
+    try {
+      const res = await fetch('/api/enrollments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ courseId: course.id }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setRequestStatus(data.enrollment?.status || 'PENDING');
+        router.refresh();
+      } else {
+        setError(data.error || 'Could not submit enrollment request.');
+      }
+    } finally {
+      setEnrolling(false);
     }
-    setEnrolling(false);
   };
 
   return (
@@ -191,17 +202,52 @@ export default function CoursePlayerClient({
             <div className="w-12 h-12 rounded-2xl bg-[#ebf1fa] text-[#163a70] flex items-center justify-center mx-auto mb-4">
               <Lock className="w-6 h-6" />
             </div>
-            <h2 className="text-2xl font-bold mb-2">Enroll to Watch {course.title}</h2>
-            <p className="text-sm text-[#5f5f66] mb-6">
-              Activate enrollment on your verified student profile to unlock all unlisted video lessons in this course.
-            </p>
-            <button
-              onClick={handleEnrollNow}
-              disabled={enrolling}
-              className="px-8 py-3.5 rounded-full bg-[#163a70] hover:bg-[#0f2a54] text-white text-xs font-bold uppercase tracking-wider btn-framer disabled:opacity-60"
-            >
-              {enrolling ? 'Activating Access...' : 'Enroll & Watch Classes'}
-            </button>
+            {requestStatus === 'PENDING' ? (
+              <>
+                <h2 className="text-2xl font-bold mb-2">Enrollment Pending Admin Approval</h2>
+                <p className="text-sm text-[#5f5f66] mb-6">
+                  Your enrollment request for <strong>{course.title}</strong> is awaiting verification by Ikonic Education administration before classes unlock.
+                </p>
+                <Link
+                  href="/dashboard"
+                  className="inline-flex px-8 py-3.5 rounded-full bg-[#171717] hover:bg-[#163a70] text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                >
+                  Return to Dashboard
+                </Link>
+              </>
+            ) : requestStatus !== 'NONE' && requestStatus !== 'ACTIVE' ? (
+              <>
+                <h2 className="text-2xl font-bold mb-2">Enrollment {requestStatus}</h2>
+                <p className="text-sm text-[#5f5f66] mb-6">
+                  Access for <strong>{course.title}</strong> is currently inactive. Please contact Ikonic Education administration for assistance.
+                </p>
+                <Link
+                  href="/contact"
+                  className="inline-flex px-8 py-3.5 rounded-full bg-[#163a70] hover:bg-[#0f2a54] text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                >
+                  Contact Administration
+                </Link>
+              </>
+            ) : (
+              <>
+                <h2 className="text-2xl font-bold mb-2">Request Enrollment in {course.title}</h2>
+                <p className="text-sm text-[#5f5f66] mb-6">
+                  Submit an enrollment request from your verified student profile. Once approved by an administrator, all unlisted video lessons will unlock.
+                </p>
+                {error && (
+                  <p className="mb-4 text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3">
+                    {error}
+                  </p>
+                )}
+                <button
+                  onClick={handleEnrollNow}
+                  disabled={enrolling}
+                  className="px-8 py-3.5 rounded-full bg-[#163a70] hover:bg-[#0f2a54] text-white text-xs font-bold uppercase tracking-wider btn-framer disabled:opacity-60"
+                >
+                  {enrolling ? 'Submitting Request...' : 'Request Course Enrollment'}
+                </button>
+              </>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

@@ -34,6 +34,7 @@ interface AvailableCourse {
   tag: string;
   description: string;
   totalLessons: number;
+  enrollmentStatus?: string | null;
 }
 
 interface DashboardClientProps {
@@ -62,17 +63,29 @@ export default function DashboardClient({
 }: DashboardClientProps) {
   const router = useRouter();
   const [enrollingId, setEnrollingId] = useState<string | null>(null);
+  const [statusNote, setStatusNote] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const handleEnroll = async (courseId: string) => {
     setEnrollingId(courseId);
+    setStatusNote(null);
     try {
       const res = await fetch('/api/enrollments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ courseId }),
       });
+      const data = await res.json();
       if (res.ok) {
+        setStatusNote({
+          type: 'ok',
+          text: data.message || 'Enrollment request submitted for admin approval.',
+        });
         router.refresh();
+      } else {
+        setStatusNote({
+          type: 'err',
+          text: data.error || 'Unable to submit enrollment request.',
+        });
       }
     } finally {
       setEnrollingId(null);
@@ -253,6 +266,17 @@ export default function DashboardClient({
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight mb-5">
               Other Available Courses & Subjects
             </h2>
+            {statusNote && (
+              <div
+                className={`mb-5 rounded-2xl p-4 border text-xs font-medium ${
+                  statusNote.type === 'ok'
+                    ? 'bg-[#ebf1fa] border-[#163a70]/20 text-[#111318]'
+                    : 'bg-red-50 border-red-200 text-red-700'
+                }`}
+              >
+                {statusNote.text}
+              </div>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {availableCourses.map((course) => (
                 <div
@@ -282,6 +306,14 @@ export default function DashboardClient({
                       <span>Preview as Admin</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </Link>
+                  ) : course.enrollmentStatus === 'PENDING' ? (
+                    <span className="w-full py-2.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center justify-center">
+                      Pending Admin Approval
+                    </span>
+                  ) : course.enrollmentStatus && course.enrollmentStatus !== 'ACTIVE' ? (
+                    <span className="w-full py-2.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-xs font-bold flex items-center justify-center">
+                      Enrollment {course.enrollmentStatus}
+                    </span>
                   ) : (
                     <button
                       type="button"
@@ -291,7 +323,7 @@ export default function DashboardClient({
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>
-                        {enrollingId === course.id ? 'Enrolling...' : 'Enroll in Course'}
+                        {enrollingId === course.id ? 'Requesting...' : 'Request Enrollment'}
                       </span>
                     </button>
                   )}

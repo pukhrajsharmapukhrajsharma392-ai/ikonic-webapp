@@ -50,6 +50,13 @@ interface AdminCourse {
   _count: { enrollments: number };
 }
 
+interface StudentEnrollmentRow {
+  id: string;
+  courseId: string;
+  courseTitle: string;
+  status: string;
+}
+
 interface StudentRow {
   id: string;
   name: string | null;
@@ -60,6 +67,7 @@ interface StudentRow {
   maskedPhone: string | null;
   address: string | null;
   enrolledCourses: string[];
+  enrollmentRecords?: StudentEnrollmentRow[];
 }
 
 export default function AdminDashboardClient({
@@ -87,6 +95,7 @@ export default function AdminDashboardClient({
   const [newLessonTitle, setNewLessonTitle] = useState('');
   const [newLessonUrl, setNewLessonUrl] = useState('');
   const [creating, setCreating] = useState(false);
+  const [updatingEnrollmentId, setUpdatingEnrollmentId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -205,6 +214,30 @@ export default function AdminDashboardClient({
       }
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleUpdateEnrollmentStatus = async (
+    enrollmentId: string,
+    status: 'ACTIVE' | 'SUSPENDED'
+  ) => {
+    setUpdatingEnrollmentId(enrollmentId);
+    setToast(null);
+    try {
+      const res = await fetch('/api/admin/enrollments', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enrollmentId, status }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setToast({ type: 'ok', text: data.message || `Updated enrollment to ${status}.` });
+        await loadData();
+      } else {
+        setToast({ type: 'err', text: data.error || 'Could not update enrollment status.' });
+      }
+    } finally {
+      setUpdatingEnrollmentId(null);
     }
   };
 
@@ -556,9 +589,63 @@ export default function AdminDashboardClient({
                       {st.address || 'Profile incomplete'}
                     </td>
                     <td className="py-3.5">
-                      {st.enrolledCourses.length > 0
-                        ? st.enrolledCourses.join(', ')
-                        : 'None yet'}
+                      {st.enrollmentRecords && st.enrollmentRecords.length > 0 ? (
+                        <div className="flex flex-col gap-1.5">
+                          {st.enrollmentRecords.map((enr) => {
+                            const isActive = enr.status === 'ACTIVE';
+                            const isPending = enr.status === 'PENDING';
+                            return (
+                              <div
+                                key={enr.id}
+                                className="flex flex-wrap items-center justify-between gap-2 bg-[#f4f4f5] px-2.5 py-1.5 rounded-xl border border-[#e8e8eb]"
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-semibold text-[#171717]">
+                                    {enr.courseTitle}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                      isActive
+                                        ? 'bg-[#bfe9d2] text-[#1f9d61]'
+                                        : isPending
+                                        ? 'bg-amber-100 text-amber-800'
+                                        : 'bg-red-100 text-red-700'
+                                    }`}
+                                  >
+                                    {enr.status}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  {enr.status !== 'ACTIVE' && (
+                                    <button
+                                      type="button"
+                                      disabled={updatingEnrollmentId === enr.id}
+                                      onClick={() => handleUpdateEnrollmentStatus(enr.id, 'ACTIVE')}
+                                      className="px-2.5 py-1 rounded-full bg-[#163a70] hover:bg-[#0f2a54] text-white text-[10px] font-bold disabled:opacity-50"
+                                    >
+                                      Approve
+                                    </button>
+                                  )}
+                                  {enr.status === 'ACTIVE' && (
+                                    <button
+                                      type="button"
+                                      disabled={updatingEnrollmentId === enr.id}
+                                      onClick={() => handleUpdateEnrollmentStatus(enr.id, 'SUSPENDED')}
+                                      className="px-2.5 py-1 rounded-full bg-white hover:bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold disabled:opacity-50"
+                                    >
+                                      Suspend
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : st.enrolledCourses.length > 0 ? (
+                        st.enrolledCourses.join(', ')
+                      ) : (
+                        'None yet'
+                      )}
                     </td>
                   </tr>
                 ))}

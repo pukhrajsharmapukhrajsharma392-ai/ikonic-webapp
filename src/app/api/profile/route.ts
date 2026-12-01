@@ -158,7 +158,7 @@ export async function PUT(req: NextRequest) {
     });
 
     const targetCourse = await tx.course.findFirst({
-      where: { slug: data.targetProgram.toLowerCase() },
+      where: { slug: data.targetProgram.toLowerCase(), published: true },
     });
     if (targetCourse) {
       await tx.enrollment.upsert({
@@ -172,7 +172,7 @@ export async function PUT(req: NextRequest) {
         create: {
           userId: session.user.id,
           courseId: targetCourse.id,
-          status: 'ACTIVE',
+          status: 'PENDING',
         },
       });
     }

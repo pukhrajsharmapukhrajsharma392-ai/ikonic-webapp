@@ -128,9 +128,10 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Automatically enroll student into their selected target course if it exists
+    // Create a PENDING enrollment request for their target course (requires admin approval)
     const matchingCourse = await prisma.course.findFirst({
       where: {
+        published: true,
         OR: [
           { slug: data.targetProgram.toLowerCase() },
           { title: { contains: data.targetProgram } },
@@ -143,7 +144,7 @@ export async function POST(req: NextRequest) {
         data: {
           userId: createdUser.id,
           courseId: matchingCourse.id,
-          status: 'ACTIVE',
+          status: 'PENDING',
         },
       });
     }

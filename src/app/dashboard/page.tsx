@@ -23,7 +23,7 @@ export default async function DashboardPage({
     include: {
       studentProfile: true,
       enrollments: {
-        where: { status: 'ACTIVE', course: { published: true } },
+        where: { course: { published: true } },
         include: {
           course: {
             include: {
@@ -63,9 +63,11 @@ export default async function DashboardPage({
   });
 
   const completedSet = new Set(user.lessonProgress.map((p) => p.lessonId));
-  const enrolledIds = new Set(user.enrollments.map((e) => e.courseId));
+  const activeEnrollments = user.enrollments.filter((e) => e.status === 'ACTIVE');
+  const activeIds = new Set(activeEnrollments.map((e) => e.courseId));
+  const statusByCourseId = new Map(user.enrollments.map((e) => [e.courseId, e.status]));
 
-  const enrolledCourses = user.enrollments.map((e) => {
+  const enrolledCourses = activeEnrollments.map((e) => {
     const lessonIds = e.course.modules.flatMap((m) => m.lessons.map((l) => l.id));
     const completedCount = lessonIds.filter((id) => completedSet.has(id)).length;
     return {
@@ -81,7 +83,7 @@ export default async function DashboardPage({
   });
 
   const availableCourses = allCourses
-    .filter((c) => !enrolledIds.has(c.id))
+    .filter((c) => !activeIds.has(c.id))
     .map((c) => ({
       id: c.id,
       slug: c.slug,
@@ -90,6 +92,7 @@ export default async function DashboardPage({
       tag: c.tag,
       description: c.description,
       totalLessons: c.modules.flatMap((m) => m.lessons).length,
+      enrollmentStatus: statusByCourseId.get(c.id) ?? null,
     }));
 
   const profileSummary = user.studentProfile

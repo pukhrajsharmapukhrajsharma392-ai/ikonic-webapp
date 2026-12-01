@@ -110,11 +110,16 @@ export async function GET(req: NextRequest) {
       targetProgram: student.studentProfile?.targetProgram ?? null,
       preferredMode: student.studentProfile?.preferredMode ?? null,
       maskedPhone: rawPhone ? maskSensitiveValue(rawPhone) : null,
-      phoneFull: rawPhone || null,
       address: student.studentProfile
         ? decryptField(student.studentProfile.addressEncrypted)
         : null,
       enrolledCourses: student.enrollments.map((e) => e.course.title),
+      enrollmentRecords: student.enrollments.map((e) => ({
+        id: e.id,
+        courseId: e.courseId,
+        courseTitle: e.course.title,
+        status: e.status,
+      })),
     };
   });
 
