@@ -63,7 +63,7 @@ export default function AdmissionPage() {
 
   return (
     <PageShell>
-      <section className="px-4 py-10">
+      <section className="px-4 pt-24 sm:pt-28 pb-12">
         <div className="max-w-4xl mx-auto bg-white rounded-[28px] sm:rounded-[36px] border border-[#dce3f0] p-6 sm:p-12 shadow-sm">
           <div className="flex items-center gap-3 mb-4">
             <div className="w-11 h-11 rounded-2xl bg-[#eaf0fa] text-[#163a70] flex items-center justify-center">

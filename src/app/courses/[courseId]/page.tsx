@@ -60,7 +60,7 @@ export default async function CourseDetailPage({
 
   return (
     <PageShell>
-      <section className="px-4 py-10 max-w-[1200px] mx-auto space-y-8">
+      <section className="px-4 pt-24 sm:pt-28 pb-12 max-w-[1200px] mx-auto space-y-8">
         <Link
           href="/courses"
           className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#dce3f0] text-xs font-semibold text-[#111318] hover:bg-[#f2f5fb]"
@@ -82,9 +82,11 @@ export default async function CourseDetailPage({
               <span className="px-3 py-1 rounded-full bg-[#eaf0fa] text-[#163a70] text-xs font-bold">
                 {course.category}
               </span>
-              <span className="px-3 py-1 rounded-full bg-[#f4f6fa] text-[#4b5565] text-xs font-semibold">
-                {course.tag}
-              </span>
+              {course.tag && course.tag !== course.category && (
+                <span className="px-3 py-1 rounded-full bg-[#f4f6fa] text-[#4b5565] text-xs font-semibold">
+                  {course.tag}
+                </span>
+              )}
             </div>
 
             <h1 className="text-2xl sm:text-4xl font-bold text-[#111318] tracking-tight">

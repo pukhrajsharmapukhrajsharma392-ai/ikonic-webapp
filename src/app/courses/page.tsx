@@ -22,7 +22,7 @@ export default async function CoursesCatalogPage() {
 
   return (
     <PageShell>
-      <section className="px-4 py-10 max-w-[1400px] mx-auto">
+      <section className="px-4 pt-24 sm:pt-28 pb-12 max-w-[1400px] mx-auto">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-widest text-[#163a70]">

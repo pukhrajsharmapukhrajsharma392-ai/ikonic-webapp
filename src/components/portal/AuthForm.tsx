@@ -391,9 +391,9 @@ export default function AuthForm({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-semibold text-[#171717] mb-1">Course / Subject</label>
+                <label className="block whitespace-nowrap text-xs font-semibold text-[#171717] mb-1">Course / Subject</label>
                 <select
                   value={targetProgram}
                   onChange={(e) => setTargetProgram(e.target.value)}
@@ -412,7 +412,7 @@ export default function AuthForm({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#171717] mb-1">Class Mode</label>
+                <label className="block whitespace-nowrap text-xs font-semibold text-[#171717] mb-1">Class Mode</label>
                 <select
                   value={preferredMode}
                   onChange={(e) => setPreferredMode(e.target.value)}
@@ -424,8 +424,8 @@ export default function AuthForm({
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#171717] mb-1">Parent / Guardian</label>
+              <div className="sm:col-span-2">
+                <label className="block whitespace-nowrap text-xs font-semibold text-[#171717] mb-1">Parent / Guardian</label>
                 <input
                   type="text"
                   value={guardianName}
