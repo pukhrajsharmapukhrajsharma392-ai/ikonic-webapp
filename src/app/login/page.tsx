@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { authOptions } from '@/lib/auth';
 import { isGoogleOAuthConfigured } from '@/lib/env';
+import { getDashboardPathForRole, normalizeRole } from '@/lib/permissions';
 import { sanitizeCallbackUrl } from '@/lib/utils';
 import AuthForm from '@/components/portal/AuthForm';
 
@@ -13,11 +14,12 @@ export default async function LoginPage({
   searchParams: { callbackUrl?: string; error?: string };
 }) {
   const session = await getServerSession(authOptions);
-  if (session?.user) {
-    if (session.user.role === 'ADMIN') {
-      redirect('/admin');
+  if (session?.user?.id && !session.revoked) {
+    const role = normalizeRole(session.user.role);
+    if (role === 'STUDENT' && !session.user.registrationCompleted) {
+      redirect('/register-profile');
     }
-    redirect(session.user.registrationCompleted ? '/dashboard' : '/register-profile');
+    redirect(getDashboardPathForRole(role));
   }
 
   const googleReady = isGoogleOAuthConfigured();

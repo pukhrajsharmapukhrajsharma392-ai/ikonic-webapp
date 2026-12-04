@@ -3,9 +3,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { attachCorsHeaders, enforceCors } from '@/lib/cors';
 import { encryptField } from '@/lib/crypto';
-import { getAdminEmailSet } from '@/lib/env';
+import { dispatchNotification } from '@/lib/email';
+import { env, getAdminEmailSet } from '@/lib/env';
+import { triggerAutoSheetSync } from '@/lib/google-sheets';
 import { prisma } from '@/lib/prisma';
 import { applyRateLimitHeaders, checkRateLimit, rateLimitErrorResponse } from '@/lib/rate-limit';
+import { createSecurityTokenPair, generateUniqueCode, normalizeIndianPhone } from '@/lib/security';
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Full name is required').max(100),
@@ -35,7 +38,7 @@ export async function POST(req: NextRequest) {
   const corsBlock = enforceCors(req);
   if (corsBlock) return corsBlock;
 
-  const limit = checkRateLimit(req, {
+  const limit = await checkRateLimit(req, {
     bucket: 'register',
     maxRequests: 10,
     windowMs: 60_000,
@@ -100,6 +103,9 @@ export async function POST(req: NextRequest) {
     const passwordHash = await bcrypt.hash(data.password, 12);
     // Proceed strictly with default STUDENT role on public registration
     const role = 'STUDENT';
+    const cleanPhone = normalizeIndianPhone(data.phone);
+    const phoneLast4 = cleanPhone.slice(-4);
+    const studentCode = generateUniqueCode('STU');
 
     const createdUser = await prisma.user.create({
       data: {
@@ -110,13 +116,16 @@ export async function POST(req: NextRequest) {
         registrationCompleted: true,
         studentProfile: {
           create: {
+            studentCode,
             phoneEncrypted: encryptField(data.phone),
+            phoneLast4,
             addressEncrypted: encryptField(data.address),
             guardianNameEncrypted: data.guardianName?.trim()
               ? encryptField(data.guardianName)
               : null,
             targetProgram: data.targetProgram,
             preferredMode: data.preferredMode,
+            enrollmentStatus: 'PENDING',
           },
         },
       },
@@ -127,6 +136,30 @@ export async function POST(req: NextRequest) {
         role: true,
       },
     });
+
+    const { rawToken, tokenHash } = createSecurityTokenPair();
+    await prisma.securityToken.create({
+      data: {
+        userId: createdUser.id,
+        type: 'EMAIL_VERIFY',
+        tokenHash,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
+    });
+
+    const verifyUrl = `${env.NEXTAUTH_URL.replace(/\/$/, '')}/verify-email?token=${rawToken}`;
+    await dispatchNotification({
+      userId: createdUser.id,
+      recipientEmail: createdUser.email,
+      eventType: 'ADMISSION',
+      title: 'Welcome to Ikonic Education — Account Created',
+      message: `Your student account (${studentCode}) is active. Please verify your email at ${verifyUrl}.`,
+      htmlBody: `<p>Welcome <strong>${createdUser.name}</strong>! Your Student ID is <code>${studentCode}</code>.</p>
+        <p>Please verify your email address within 24 hours: <a href="${verifyUrl}" style="color:#163a70;font-weight:bold;">Verify Email Address</a></p>`,
+      channel: 'BOTH',
+    }).catch(() => undefined);
+
+    void triggerAutoSheetSync('STUDENT', createdUser.id);
 
     // Create a PENDING enrollment request for their target course (requires admin approval)
     const matchingCourse = await prisma.course.findFirst({

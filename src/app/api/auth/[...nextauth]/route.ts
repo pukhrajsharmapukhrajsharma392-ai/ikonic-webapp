@@ -1,5 +1,6 @@
 import NextAuth from 'next-auth';
 import { NextRequest, NextResponse } from 'next/server';
+import { withNoStoreHeaders } from '@/lib/audit';
 import { authOptions } from '@/lib/auth';
 import { attachCorsHeaders, enforceCors } from '@/lib/cors';
 import { applyRateLimitHeaders, checkRateLimit, rateLimitErrorResponse } from '@/lib/rate-limit';
@@ -13,7 +14,7 @@ export async function GET(
   const corsBlock = enforceCors(req);
   if (corsBlock) return corsBlock;
 
-  const limit = checkRateLimit(req, {
+  const limit = await checkRateLimit(req, {
     bucket: 'auth-get',
     maxRequests: 60,
     windowMs: 60_000,
@@ -22,7 +23,7 @@ export async function GET(
 
   const response = (await nextAuthHandler(req, context)) as NextResponse;
   applyRateLimitHeaders(response, limit);
-  return attachCorsHeaders(req, response);
+  return withNoStoreHeaders(attachCorsHeaders(req, response));
 }
 
 export async function POST(
@@ -32,7 +33,7 @@ export async function POST(
   const corsBlock = enforceCors(req);
   if (corsBlock) return corsBlock;
 
-  const limit = checkRateLimit(req, {
+  const limit = await checkRateLimit(req, {
     bucket: 'auth-post',
     maxRequests: 20,
     windowMs: 60_000,
@@ -41,7 +42,7 @@ export async function POST(
 
   const response = (await nextAuthHandler(req, context)) as NextResponse;
   applyRateLimitHeaders(response, limit);
-  return attachCorsHeaders(req, response);
+  return withNoStoreHeaders(attachCorsHeaders(req, response));
 }
 
 export async function OPTIONS(req: NextRequest) {

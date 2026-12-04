@@ -11,7 +11,7 @@ export default async function LearnCoursePage({
   params: { courseSlug: string };
 }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
+  if (!session?.user?.id || session.revoked) {
     const safeNext = sanitizeCallbackUrl(`/learn/${encodeURIComponent(params.courseSlug)}`);
     redirect(`/login?callbackUrl=${encodeURIComponent(safeNext)}`);
   }

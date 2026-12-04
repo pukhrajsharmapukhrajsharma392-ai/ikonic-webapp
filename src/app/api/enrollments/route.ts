@@ -1,6 +1,7 @@
 import { getServerSession } from 'next-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { withNoStoreHeaders } from '@/lib/audit';
 import { authOptions } from '@/lib/auth';
 import { attachCorsHeaders, enforceCors } from '@/lib/cors';
 import { prisma } from '@/lib/prisma';
@@ -14,7 +15,7 @@ export async function POST(req: NextRequest) {
   const corsBlock = enforceCors(req);
   if (corsBlock) return corsBlock;
 
-  const limit = checkRateLimit(req, {
+  const limit = await checkRateLimit(req, {
     bucket: 'enrollments-post',
     maxRequests: 20,
     windowMs: 60_000,
@@ -22,11 +23,13 @@ export async function POST(req: NextRequest) {
   if (!limit.allowed) return rateLimitErrorResponse(limit);
 
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
+  if (!session?.user?.id || session.revoked) {
     return applyRateLimitHeaders(
-      attachCorsHeaders(
-        req,
-        NextResponse.json({ error: 'Authentication required.' }, { status: 401 })
+      withNoStoreHeaders(
+        attachCorsHeaders(
+          req,
+          NextResponse.json({ error: 'Authentication required.' }, { status: 401 })
+        )
       ),
       limit
     );
@@ -116,17 +119,19 @@ export async function POST(req: NextRequest) {
   }
 
   return applyRateLimitHeaders(
-    attachCorsHeaders(
-      req,
-      NextResponse.json(
-        {
-          enrollment,
-          message:
-            enrollment.status === 'ACTIVE'
-              ? 'Course enrollment is active.'
-              : 'Enrollment request submitted and awaiting admin approval.',
-        },
-        { status: enrollment.status === 'PENDING' ? 201 : 200 }
+    withNoStoreHeaders(
+      attachCorsHeaders(
+        req,
+        NextResponse.json(
+          {
+            enrollment,
+            message:
+              enrollment.status === 'ACTIVE'
+                ? 'Course enrollment is active.'
+                : 'Enrollment request submitted and awaiting admin approval.',
+          },
+          { status: enrollment.status === 'PENDING' ? 201 : 200 }
+        )
       )
     ),
     limit

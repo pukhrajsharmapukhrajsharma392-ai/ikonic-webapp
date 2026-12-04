@@ -115,7 +115,7 @@ export default function Header() {
                   className="hidden sm:inline-flex bg-[#163a70] hover:bg-[#0d2244] text-white px-4 py-2 rounded-full text-xs font-semibold btn-framer shadow-sm items-center gap-1.5 whitespace-nowrap group"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5" />
-                  <FramerButtonText>My Classes</FramerButtonText>
+                  <FramerButtonText>IMS Portal</FramerButtonText>
                 </Link>
                 <button
                   onClick={() => signOut({ callbackUrl: '/' })}

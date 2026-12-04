@@ -3,19 +3,26 @@
 import React, { useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { Lock, Mail, User, Phone, MapPin, ShieldCheck, AlertCircle, ArrowRight } from 'lucide-react';
+import Link from 'next/link';
+import { Lock, Mail, User, Phone, MapPin, ShieldCheck, AlertCircle, ArrowRight, KeyRound } from 'lucide-react';
 import { sanitizeCallbackUrl } from '@/lib/utils';
 
 interface AuthFormProps {
   googleReady: boolean;
   callbackUrl: string;
   initialError?: string;
+  defaultTab?: 'login' | 'register';
 }
 
-export default function AuthForm({ googleReady, callbackUrl, initialError }: AuthFormProps) {
+export default function AuthForm({
+  googleReady,
+  callbackUrl,
+  initialError,
+  defaultTab = 'login',
+}: AuthFormProps) {
   const router = useRouter();
   const safeCallbackUrl = sanitizeCallbackUrl(callbackUrl);
-  const [tab, setTab] = useState<'login' | 'register'>('login');
+  const [tab, setTab] = useState<'login' | 'register'>(defaultTab);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(
     initialError ? 'Authentication failed or access denied. Please sign in.' : ''
@@ -24,6 +31,8 @@ export default function AuthForm({ googleReady, callbackUrl, initialError }: Aut
   // Login fields
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [requiresTotp, setRequiresTotp] = useState(false);
 
   // Registration fields
   const [name, setName] = useState('');
@@ -49,11 +58,24 @@ export default function AuthForm({ googleReady, callbackUrl, initialError }: Aut
     const res = await signIn('credentials', {
       email: loginEmail.trim().toLowerCase(),
       password: loginPassword,
+      totpCode: totpCode.trim() || undefined,
       redirect: false,
     });
 
     if (res?.error) {
-      setError('Invalid email or password. Please check your credentials.');
+      if (res.error === 'TWO_FACTOR_REQUIRED') {
+        setRequiresTotp(true);
+        setError('Two-factor authentication is enabled. Enter your 6-digit authenticator code.');
+      } else if (res.error === 'INVALID_TWO_FACTOR') {
+        setRequiresTotp(true);
+        setError('Invalid 6-digit authenticator code. Please try again.');
+      } else if (res.error === 'ACCOUNT_LOCKED') {
+        setError(
+          'Account temporarily locked after repeated failed attempts. Please wait 15 minutes or reset your password.'
+        );
+      } else {
+        setError('Invalid email or password. Please check your credentials.');
+      }
       setLoading(false);
       return;
     }
@@ -241,7 +263,15 @@ export default function AuthForm({ googleReady, callbackUrl, initialError }: Aut
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#171717] mb-1.5">Password</label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-[#171717]">Password</label>
+                <Link
+                  href="/reset-password"
+                  className="text-[11px] font-semibold text-[#163a70] hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-[#8e8e93] absolute left-3.5 top-3.5" />
                 <input
@@ -254,6 +284,27 @@ export default function AuthForm({ googleReady, callbackUrl, initialError }: Aut
                 />
               </div>
             </div>
+
+            {requiresTotp && (
+              <div>
+                <label className="block text-xs font-semibold text-[#171717] mb-1.5">
+                  6-Digit Authenticator Code (2FA)
+                </label>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-[#8e8e93] absolute left-3.5 top-3.5" />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="123456"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#f4f4f5] border border-[#163a70]/35 text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-[#163a70]"
+                  />
+                </div>
+              </div>
+            )}
 
             <button
               type="submit"

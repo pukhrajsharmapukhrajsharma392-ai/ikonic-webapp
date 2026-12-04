@@ -1,21 +1,14 @@
 import { getServerSession } from 'next-auth';
 import { redirect } from 'next/navigation';
 import { authOptions } from '@/lib/auth';
-import AdminDashboardClient from '@/components/portal/AdminDashboardClient';
 
-export default async function AdminPage() {
+export default async function AdminIndexPage() {
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    redirect('/login?callbackUrl=/admin');
+  if (!session?.user?.id || session.revoked) {
+    redirect('/login?callbackUrl=/admin/dashboard');
   }
   if (session.user.role !== 'ADMIN') {
     redirect('/dashboard?error=unauthorized');
   }
-
-  return (
-    <AdminDashboardClient
-      adminName={session.user.name || 'Rohit Sir'}
-      adminEmail={session.user.email || ''}
-    />
-  );
+  redirect('/admin/dashboard');
 }

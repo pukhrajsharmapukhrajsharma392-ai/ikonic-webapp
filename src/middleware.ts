@@ -1,62 +1,112 @@
 import { NextResponse } from 'next/server';
+import type { JWT } from 'next-auth/jwt';
 import { withAuth } from 'next-auth/middleware';
 import { enforceCors } from './lib/cors';
+import type { UserRole } from './types/next-auth';
 
-const PROTECTED_API_PREFIXES = [
-  '/api/admin',
-  '/api/lessons',
-  '/api/profile',
-  '/api/enrollments',
+const PUBLIC_API_PREFIXES = [
+  '/api/auth',
+  '/api/courses',
+  '/api/contact',
+  '/api/admission',
+  '/api/register',
+  '/api/webhooks',
 ];
+
+const ROLE_ROUTE_ALLOWLIST: Array<{ prefix: string; roles: UserRole[] }> = [
+  { prefix: '/admin', roles: ['ADMIN'] },
+  { prefix: '/api/admin', roles: ['ADMIN', 'PRINCIPAL'] },
+  { prefix: '/principal', roles: ['ADMIN', 'PRINCIPAL'] },
+  { prefix: '/api/principal', roles: ['ADMIN', 'PRINCIPAL'] },
+  { prefix: '/teacher', roles: ['ADMIN', 'PRINCIPAL', 'TEACHER'] },
+  { prefix: '/api/teacher', roles: ['ADMIN', 'PRINCIPAL', 'TEACHER'] },
+  { prefix: '/student', roles: ['ADMIN', 'STUDENT'] },
+  { prefix: '/api/student', roles: ['ADMIN', 'STUDENT'] },
+  { prefix: '/parent', roles: ['ADMIN', 'PARENT'] },
+  { prefix: '/api/parent', roles: ['ADMIN', 'PARENT'] },
+];
+
+function isSessionTokenValid(token: JWT | null): token is JWT {
+  if (!token || !token.id || token.revoked || token.isActive === false) {
+    return false;
+  }
+
+  const now = Date.now();
+  if (token.roleExpiresAt && now > token.roleExpiresAt) {
+    return false;
+  }
+
+  if (
+    (token.role === 'ADMIN' || token.role === 'PRINCIPAL') &&
+    (!token.adminExpiresAt || now > token.adminExpiresAt)
+  ) {
+    return false;
+  }
+
+  return true;
+}
 
 export default withAuth(
   function middleware(req) {
     const { pathname } = req.nextUrl;
-    const token = req.nextauth.token;
+    const rawToken = req.nextauth.token;
+    const token = isSessionTokenValid(rawToken) ? rawToken : null;
 
-    // 1. Strict CORS enforcement on all API endpoints
+    // 1. Strict CORS enforcement on browser-facing API endpoints (skip server-to-server webhooks & Google OAuth callback)
     if (pathname.startsWith('/api/')) {
-      const corsResult = enforceCors(req);
-      if (corsResult) return corsResult;
+      const skipCors =
+        pathname.startsWith('/api/webhooks/') ||
+        pathname === '/api/integrations/google/callback';
 
-      // Return crisp 401 JSON for unauthenticated protected API requests
-      if (PROTECTED_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+      if (!skipCors) {
+        const corsResult = enforceCors(req);
+        if (corsResult) return corsResult;
+      }
+
+      const isPublicApi = PUBLIC_API_PREFIXES.some((prefix) =>
+        pathname.startsWith(prefix)
+      );
+
+      if (!isPublicApi && !token) {
+        return NextResponse.json(
+          { error: 'Authentication required or session expired.' },
+          { status: 401 }
+        );
+      }
+    }
+
+    // 2. Role-Based Access Control across role prefixes
+    for (const rule of ROLE_ROUTE_ALLOWLIST) {
+      if (pathname.startsWith(rule.prefix)) {
         if (!token) {
-          return NextResponse.json(
-            { error: 'Authentication required.' },
-            { status: 401 }
-          );
+          if (pathname.startsWith('/api/')) {
+            return NextResponse.json(
+              { error: 'Authentication required or session expired.' },
+              { status: 401 }
+            );
+          }
+          const loginUrl = new URL('/login', req.url);
+          loginUrl.searchParams.set('callbackUrl', pathname);
+          return NextResponse.redirect(loginUrl);
+        }
+
+        if (!rule.roles.includes(token.role)) {
+          if (pathname.startsWith('/api/')) {
+            return NextResponse.json(
+              { error: `Forbidden: Access restricted to ${rule.roles.join(', ')}.` },
+              { status: 403 }
+            );
+          }
+          return NextResponse.redirect(new URL('/dashboard?error=unauthorized', req.url));
         }
       }
     }
 
-    // 2. Role-Based Access Control for Admin Dashboard & Admin APIs
-    if (pathname.startsWith('/admin') || pathname.startsWith('/api/admin')) {
-      if (!token) {
-        if (pathname.startsWith('/api/')) {
-          return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
-        }
-        const loginUrl = new URL('/login', req.url);
-        loginUrl.searchParams.set('callbackUrl', pathname);
-        return NextResponse.redirect(loginUrl);
-      }
-
-      if (token.role !== 'ADMIN') {
-        if (pathname.startsWith('/api/')) {
-          return NextResponse.json(
-            { error: 'Forbidden: Administrator role required.' },
-            { status: 403 }
-          );
-        }
-        return NextResponse.redirect(new URL('/dashboard?error=unauthorized', req.url));
-      }
-    }
-
-    // 3. Enforce profile registration completion before accessing student portal or lessons
+    // 3. Enforce profile completion for students before accessing classes
     if (
-      (pathname.startsWith('/learn') || pathname.startsWith('/dashboard')) &&
+      (pathname.startsWith('/learn') || pathname.startsWith('/student')) &&
       token &&
-      token.role !== 'ADMIN' &&
+      token.role === 'STUDENT' &&
       !token.registrationCompleted
     ) {
       return NextResponse.redirect(new URL('/register-profile', req.url));
@@ -69,19 +119,21 @@ export default withAuth(
       authorized({ req, token }) {
         const { pathname } = req.nextUrl;
 
-        // Let API routes enter middleware() so unauthenticated API calls return 401 JSON instead of 307 HTML redirect
         if (pathname.startsWith('/api/')) {
           return true;
         }
 
-        // Redirect unauthenticated page navigations to /login
         if (
           pathname.startsWith('/admin') ||
+          pathname.startsWith('/principal') ||
+          pathname.startsWith('/teacher') ||
+          pathname.startsWith('/student') ||
+          pathname.startsWith('/parent') ||
           pathname.startsWith('/dashboard') ||
           pathname.startsWith('/learn') ||
           pathname.startsWith('/register-profile')
         ) {
-          return !!token;
+          return isSessionTokenValid(token);
         }
 
         return true;
@@ -96,6 +148,10 @@ export default withAuth(
 export const config = {
   matcher: [
     '/admin/:path*',
+    '/principal/:path*',
+    '/teacher/:path*',
+    '/student/:path*',
+    '/parent/:path*',
     '/dashboard/:path*',
     '/learn/:path*',
     '/register-profile/:path*',

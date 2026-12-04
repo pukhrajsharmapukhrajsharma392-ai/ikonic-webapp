@@ -4,16 +4,16 @@ const useHttpsEnforcement =
 
 const cspDirectives = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"} https://www.youtube.com https://s.ytimg.com`,
+  `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"} https://www.youtube.com https://s.ytimg.com https://sdk.cashfree.com`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://images.unsplash.com https://lh3.googleusercontent.com https://i.ytimg.com",
   "font-src 'self' data:",
-  "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com",
-  "connect-src 'self' https://www.youtube-nocookie.com https://www.youtube.com",
+  "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://sdk.cashfree.com https://payments.cashfree.com https://payments-test.cashfree.com",
+  "connect-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://api.cashfree.com https://sandbox.cashfree.com https://sdk.cashfree.com",
   "media-src 'self' https://www.youtube-nocookie.com https://www.youtube.com",
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self' https://accounts.google.com",
+  "form-action 'self' https://accounts.google.com https://payments.cashfree.com https://payments-test.cashfree.com",
   "frame-ancestors 'self'",
   ...(useHttpsEnforcement ? ['upgrade-insecure-requests'] : []),
 ].join('; ');

@@ -1,10 +1,11 @@
 import type { DefaultSession, DefaultUser } from 'next-auth';
 import type { DefaultJWT } from 'next-auth/jwt';
 
-export type UserRole = 'STUDENT' | 'ADMIN';
+export type UserRole = 'ADMIN' | 'PRINCIPAL' | 'TEACHER' | 'STUDENT' | 'PARENT';
 
 declare module 'next-auth' {
   interface Session {
+    revoked?: boolean;
     user: {
       id: string;
       role: UserRole;
@@ -15,6 +16,9 @@ declare module 'next-auth' {
   interface User extends DefaultUser {
     role: UserRole;
     registrationCompleted: boolean;
+    tokenVersion?: number;
+    isActive?: boolean;
+    emailVerified?: Date | null;
   }
 }
 
@@ -23,5 +27,11 @@ declare module 'next-auth/jwt' {
     id: string;
     role: UserRole;
     registrationCompleted: boolean;
+    tokenVersion: number;
+    isActive: boolean;
+    revoked?: boolean;
+    lastCheckedAt?: number;
+    roleExpiresAt?: number;
+    adminExpiresAt?: number;
   }
 }

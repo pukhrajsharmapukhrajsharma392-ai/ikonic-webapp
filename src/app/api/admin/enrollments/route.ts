@@ -1,25 +1,43 @@
 import { getServerSession } from 'next-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { recordAuditLog, withNoStoreHeaders } from '@/lib/audit';
 import { authOptions } from '@/lib/auth';
 import { attachCorsHeaders, enforceCors } from '@/lib/cors';
 import { prisma } from '@/lib/prisma';
-import { applyRateLimitHeaders, checkRateLimit, rateLimitErrorResponse } from '@/lib/rate-limit';
+import {
+  applyRateLimitHeaders,
+  checkRateLimit,
+  rateLimitErrorResponse,
+  type RateLimitResult,
+} from '@/lib/rate-limit';
 
 const updateEnrollmentSchema = z.object({
   enrollmentId: z.string().min(1),
   status: z.enum(['ACTIVE', 'PENDING', 'SUSPENDED']),
 });
 
+function enrollmentAdminJson(
+  req: NextRequest,
+  limit: RateLimitResult,
+  body: unknown,
+  status = 200
+) {
+  return applyRateLimitHeaders(
+    withNoStoreHeaders(attachCorsHeaders(req, NextResponse.json(body, { status }))),
+    limit
+  );
+}
+
 /**
  * Admin-only endpoint to approve (ACTIVE), pause (PENDING), or suspend (SUSPENDED)
- * a student's course enrollment.
+ * a student's course enrollment, recording every status transition in AuditLog.
  */
 export async function PATCH(req: NextRequest) {
   const corsBlock = enforceCors(req);
   if (corsBlock) return corsBlock;
 
-  const limit = checkRateLimit(req, {
+  const limit = await checkRateLimit(req, {
     bucket: 'admin-enrollments-patch',
     maxRequests: 40,
     windowMs: 60_000,
@@ -27,22 +45,15 @@ export async function PATCH(req: NextRequest) {
   if (!limit.allowed) return rateLimitErrorResponse(limit);
 
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    return applyRateLimitHeaders(
-      attachCorsHeaders(
-        req,
-        NextResponse.json({ error: 'Authentication required' }, { status: 401 })
-      ),
-      limit
-    );
+  if (!session?.user?.id || session.revoked) {
+    return enrollmentAdminJson(req, limit, { error: 'Authentication required' }, 401);
   }
   if (session.user.role !== 'ADMIN') {
-    return applyRateLimitHeaders(
-      attachCorsHeaders(
-        req,
-        NextResponse.json({ error: 'Forbidden: Admin access only' }, { status: 403 })
-      ),
-      limit
+    return enrollmentAdminJson(
+      req,
+      limit,
+      { error: 'Forbidden: Admin access only' },
+      403
     );
   }
 
@@ -50,26 +61,16 @@ export async function PATCH(req: NextRequest) {
   try {
     body = await req.json();
   } catch {
-    return applyRateLimitHeaders(
-      attachCorsHeaders(
-        req,
-        NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 })
-      ),
-      limit
-    );
+    return enrollmentAdminJson(req, limit, { error: 'Invalid JSON request body' }, 400);
   }
 
   const parsed = updateEnrollmentSchema.safeParse(body);
   if (!parsed.success) {
-    return applyRateLimitHeaders(
-      attachCorsHeaders(
-        req,
-        NextResponse.json(
-          { error: parsed.error.issues[0]?.message ?? 'Invalid input' },
-          { status: 400 }
-        )
-      ),
-      limit
+    return enrollmentAdminJson(
+      req,
+      limit,
+      { error: parsed.error.issues[0]?.message ?? 'Invalid input' },
+      400
     );
   }
 
@@ -77,29 +78,37 @@ export async function PATCH(req: NextRequest) {
     where: { id: parsed.data.enrollmentId },
   });
   if (!existing) {
-    return applyRateLimitHeaders(
-      attachCorsHeaders(
-        req,
-        NextResponse.json({ error: 'Enrollment record not found' }, { status: 404 })
-      ),
-      limit
-    );
+    return enrollmentAdminJson(req, limit, { error: 'Enrollment record not found' }, 404);
   }
 
-  const updated = await prisma.enrollment.update({
-    where: { id: existing.id },
-    data: { status: parsed.data.status },
-    include: { course: { select: { title: true, slug: true } } },
+  const updated = await prisma.$transaction(async (tx) => {
+    const enrollment = await tx.enrollment.update({
+      where: { id: existing.id },
+      data: { status: parsed.data.status },
+      include: { course: { select: { title: true, slug: true } } },
+    });
+
+    await recordAuditLog({
+      actorId: session.user.id,
+      action: 'ADMIN_UPDATE_ENROLLMENT',
+      targetType: 'Enrollment',
+      targetId: existing.id,
+      metadata: {
+        studentId: existing.userId,
+        courseId: existing.courseId,
+        courseSlug: enrollment.course.slug,
+        previousStatus: existing.status,
+        newStatus: parsed.data.status,
+      },
+      req,
+      db: tx,
+    });
+
+    return enrollment;
   });
 
-  return applyRateLimitHeaders(
-    attachCorsHeaders(
-      req,
-      NextResponse.json({
-        message: `Updated ${updated.course.title} enrollment to ${updated.status}.`,
-        enrollment: updated,
-      })
-    ),
-    limit
-  );
+  return enrollmentAdminJson(req, limit, {
+    message: `Updated ${updated.course.title} enrollment to ${updated.status}.`,
+    enrollment: updated,
+  });
 }

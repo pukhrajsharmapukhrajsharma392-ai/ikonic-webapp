@@ -251,53 +251,83 @@ const COURSES_SEED = [
   },
 ];
 
+function getRequiredAdminSeedPassword(): string {
+  const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+  const password = process.env.SEED_ADMIN_PASSWORD?.trim();
+
+  if (!password) {
+    throw new Error(
+      isProd
+        ? 'FATAL: SEED_ADMIN_PASSWORD is missing in production environment. Aborting seed.'
+        : 'FATAL: SEED_ADMIN_PASSWORD must be set in your environment. Hardcoded fallback passwords are disabled.'
+    );
+  }
+
+  if (password.length < 12) {
+    throw new Error('FATAL: SEED_ADMIN_PASSWORD must be at least 12 characters long.');
+  }
+
+  return password;
+}
+
 async function main() {
+  const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
   console.log('Seeding Ikonic Education database...');
 
-  const adminPasswordHash = await bcrypt.hash(
-    process.env.SEED_ADMIN_PASSWORD || 'ChangeMeAdmin@2026!',
-    12
-  );
+  const adminPassword = getRequiredAdminSeedPassword();
+  const adminPasswordHash = await bcrypt.hash(adminPassword, 12);
   const adminUser = await prisma.user.upsert({
     where: { email: 'rohit@ikoniceducation.in' },
     update: {
       name: 'Rohit Sir',
       role: 'ADMIN',
       registrationCompleted: true,
+      isActive: true,
     },
     create: {
       email: 'rohit@ikoniceducation.in',
       name: 'Rohit Sir',
       role: 'ADMIN',
       registrationCompleted: true,
+      isActive: true,
+      tokenVersion: 1,
       passwordHash: adminPasswordHash,
     },
   });
 
-  const studentPasswordHash = await bcrypt.hash(
-    process.env.SEED_STUDENT_PASSWORD || 'ChangeMeStudent@2026!',
-    12
-  );
-  const demoStudent = await prisma.user.upsert({
-    where: { email: 'student@ikoniceducation.in' },
-    update: {},
-    create: {
-      email: 'student@ikoniceducation.in',
-      name: 'Aarav Sharma',
-      role: 'STUDENT',
-      registrationCompleted: true,
-      passwordHash: studentPasswordHash,
-      studentProfile: {
-        create: {
-          phoneEncrypted: encryptField('+91 98290 00000'),
-          addressEncrypted: encryptField('JNV Colony, Bikaner - 334001, Rajasthan'),
-          guardianNameEncrypted: encryptField('Rajesh Sharma'),
-          targetProgram: 'BBA',
-          preferredMode: 'BOTH',
+  let demoStudentId: string | null = null;
+  const studentPassword = process.env.SEED_STUDENT_PASSWORD?.trim();
+  if (!isProd && studentPassword) {
+    if (studentPassword.length < 10) {
+      throw new Error('SEED_STUDENT_PASSWORD must be at least 10 characters long.');
+    }
+    const studentPasswordHash = await bcrypt.hash(studentPassword, 12);
+    const demoStudent = await prisma.user.upsert({
+      where: { email: 'student@ikoniceducation.in' },
+      update: {},
+      create: {
+        email: 'student@ikoniceducation.in',
+        name: 'Aarav Sharma',
+        role: 'STUDENT',
+        registrationCompleted: true,
+        isActive: true,
+        tokenVersion: 1,
+        passwordHash: studentPasswordHash,
+        studentProfile: {
+          create: {
+            studentCode: 'IKE-STU-DEMO01',
+            phoneEncrypted: encryptField('+91 98290 00000'),
+            phoneLast4: '0000',
+            addressEncrypted: encryptField('JNV Colony, Bikaner - 334001, Rajasthan'),
+            guardianNameEncrypted: encryptField('Rajesh Sharma'),
+            targetProgram: 'BBA',
+            preferredMode: 'BOTH',
+          },
         },
       },
-    },
-  });
+    });
+    demoStudentId = demoStudent.id;
+  }
 
   for (const courseData of COURSES_SEED) {
     const existingCourse = await prisma.course.findUnique({
@@ -343,7 +373,6 @@ async function main() {
               isPublished: true,
               videoLink: {
                 create: {
-                  youtubeVideoId: les.videoId,
                   unlistedUrlEncrypted: encryptField(buildCanonicalWatchUrl(les.videoId)),
                   visibility: 'UNLISTED',
                   updatedById: adminUser.id,
@@ -356,25 +385,27 @@ async function main() {
     }
   }
 
-  // Enroll demo student in BBA & Accounts
-  const starterCourses = await prisma.course.findMany({
-    where: { slug: { in: ['bba', 'accounts'] } },
-  });
-  for (const c of starterCourses) {
-    await prisma.enrollment.upsert({
-      where: {
-        userId_courseId: {
-          userId: demoStudent.id,
-          courseId: c.id,
-        },
-      },
-      update: {},
-      create: {
-        userId: demoStudent.id,
-        courseId: c.id,
-        status: 'ACTIVE',
-      },
+  // Enroll demo student in BBA & Accounts when seeded in non-production
+  if (demoStudentId) {
+    const starterCourses = await prisma.course.findMany({
+      where: { slug: { in: ['bba', 'accounts'] } },
     });
+    for (const c of starterCourses) {
+      await prisma.enrollment.upsert({
+        where: {
+          userId_courseId: {
+            userId: demoStudentId,
+            courseId: c.id,
+          },
+        },
+        update: {},
+        create: {
+          userId: demoStudentId,
+          courseId: c.id,
+          status: 'ACTIVE',
+        },
+      });
+    }
   }
 
   console.log('Seed completed cleanly.');

@@ -1,9 +1,11 @@
 import { getServerSession } from 'next-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { withNoStoreHeaders } from '@/lib/audit';
 import { authOptions } from '@/lib/auth';
 import { authorizeLessonAccess, LessonAccessError } from '@/lib/auth-helpers';
 import { attachCorsHeaders, enforceCors } from '@/lib/cors';
+import { decryptField } from '@/lib/crypto';
 import { prisma } from '@/lib/prisma';
 import {
   applyRateLimitHeaders,
@@ -11,6 +13,7 @@ import {
   rateLimitErrorResponse,
   type RateLimitResult,
 } from '@/lib/rate-limit';
+import { extractYoutubeVideoId } from '@/lib/youtube';
 
 const progressSchema = z.object({
   completed: z.boolean().optional(),
@@ -24,14 +27,14 @@ function jsonWithSecurityHeaders(
   status = 200
 ) {
   return applyRateLimitHeaders(
-    attachCorsHeaders(req, NextResponse.json(body, { status })),
+    withNoStoreHeaders(attachCorsHeaders(req, NextResponse.json(body, { status }))),
     limit
   );
 }
 
 /**
  * Protected lesson stream metadata endpoint.
- * Returns the unlisted YouTube Video ID ONLY to authenticated admins or
+ * Decrypts and returns the unlisted YouTube Video ID ONLY to authenticated admins or
  * profile-verified students with an ACTIVE enrollment in a published course.
  */
 export async function GET(
@@ -41,7 +44,7 @@ export async function GET(
   const corsBlock = enforceCors(req);
   if (corsBlock) return corsBlock;
 
-  const limit = checkRateLimit(req, {
+  const limit = await checkRateLimit(req, {
     bucket: 'lesson-read',
     maxRequests: 60,
     windowMs: 60_000,
@@ -49,7 +52,7 @@ export async function GET(
   if (!limit.allowed) return rateLimitErrorResponse(limit);
 
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
+  if (!session?.user?.id || session.revoked) {
     return jsonWithSecurityHeaders(req, limit, { error: 'Authentication required' }, 401);
   }
 
@@ -74,7 +77,7 @@ export async function GET(
       },
       videoLink: {
         select: {
-          youtubeVideoId: true,
+          unlistedUrlEncrypted: true,
           visibility: true,
           updatedAt: true,
         },
@@ -109,6 +112,11 @@ export async function GET(
     },
   });
 
+  const decryptedUrl = lesson.videoLink?.unlistedUrlEncrypted
+    ? decryptField(lesson.videoLink.unlistedUrlEncrypted)
+    : '';
+  const youtubeVideoId = decryptedUrl ? extractYoutubeVideoId(decryptedUrl) : null;
+
   return jsonWithSecurityHeaders(req, limit, {
     lesson: {
       id: lesson.id,
@@ -121,7 +129,7 @@ export async function GET(
         slug: lesson.module.course.slug,
         title: lesson.module.course.title,
       },
-      youtubeVideoId: lesson.videoLink?.youtubeVideoId ?? null,
+      youtubeVideoId,
       visibility: lesson.videoLink?.visibility ?? 'UNLISTED',
     },
     progress: progress ?? { completed: false, lastPositionSec: 0 },
@@ -135,7 +143,7 @@ export async function PATCH(
   const corsBlock = enforceCors(req);
   if (corsBlock) return corsBlock;
 
-  const limit = checkRateLimit(req, {
+  const limit = await checkRateLimit(req, {
     bucket: 'lesson-progress',
     maxRequests: 40,
     windowMs: 60_000,
@@ -143,7 +151,7 @@ export async function PATCH(
   if (!limit.allowed) return rateLimitErrorResponse(limit);
 
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
+  if (!session?.user?.id || session.revoked) {
     return jsonWithSecurityHeaders(req, limit, { error: 'Authentication required' }, 401);
   }
 

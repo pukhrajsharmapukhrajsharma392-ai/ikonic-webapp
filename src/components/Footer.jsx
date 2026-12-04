@@ -133,13 +133,23 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/login" className="hover:text-[#163a70] transition-colors">
-                  Student Portal
+                <Link href="/courses" className="hover:text-[#163a70] transition-colors">
+                  Courses Catalog
                 </Link>
               </li>
               <li>
-                <Link href="/admin" className="hover:text-[#163a70] transition-colors">
-                  Admin Studio
+                <Link href="/admission" className="hover:text-[#163a70] transition-colors">
+                  Online Admission
+                </Link>
+              </li>
+              <li>
+                <Link href="/login" className="hover:text-[#163a70] transition-colors">
+                  IMS Login Portal
+                </Link>
+              </li>
+              <li>
+                <Link href="/register" className="hover:text-[#163a70] transition-colors">
+                  Student Registration
                 </Link>
               </li>
               <li className="text-[#163a70] font-semibold">{INSTITUTE_INFO.justdialRating}</li>
@@ -149,7 +159,10 @@ export default function Footer() {
 
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-[#768294] gap-4">
           <p>© Ikonic Education · Bikaner, Rajasthan (Est. {INSTITUTE_INFO.established})</p>
-          <p>Owner & Director: {INSTITUTE_INFO.director.name}</p>
+          <p>
+            Owner & Director: {INSTITUTE_INFO.director.name} · Technology Partner:{' '}
+            <strong className="text-[#163a70]">YUVA TECH AI</strong>
+          </p>
         </div>
       </Reveal>
     </footer>

@@ -19,7 +19,7 @@ import SecureVideoPlayer from './SecureVideoPlayer';
 
 interface VideoLinkRecord {
   id: string;
-  youtubeVideoId: string;
+  youtubeVideoId: string | null;
   unlistedUrl: string;
   visibility: string;
   updatedAt: string;
@@ -57,17 +57,31 @@ interface StudentEnrollmentRow {
   status: string;
 }
 
+interface StudentPiiDetails {
+  phone: string | null;
+  maskedPhone: string | null;
+  address: string | null;
+  guardianName: string | null;
+}
+
 interface StudentRow {
   id: string;
   name: string | null;
   email: string;
+  isActive?: boolean;
   registrationCompleted: boolean;
   targetProgram: string | null;
   preferredMode: string | null;
-  maskedPhone: string | null;
-  address: string | null;
+  hasProfile: boolean;
   enrolledCourses: string[];
   enrollmentRecords?: StudentEnrollmentRow[];
+}
+
+interface PaginationMeta {
+  limit: number;
+  offset: number;
+  total: number;
+  hasMore: boolean;
 }
 
 export default function AdminDashboardClient({
@@ -96,15 +110,30 @@ export default function AdminDashboardClient({
   const [newLessonUrl, setNewLessonUrl] = useState('');
   const [creating, setCreating] = useState(false);
   const [updatingEnrollmentId, setUpdatingEnrollmentId] = useState<string | null>(null);
+  const [studentOffset, setStudentOffset] = useState(0);
+  const studentLimit = 20;
+  const [pagination, setPagination] = useState<PaginationMeta>({
+    limit: 20,
+    offset: 0,
+    total: 0,
+    hasMore: false,
+  });
+  const [revealedPii, setRevealedPii] = useState<Record<string, StudentPiiDetails | null>>({});
+  const [loadingPiiId, setLoadingPiiId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/courses');
+      const res = await fetch(
+        `/api/admin/courses?limit=${studentLimit}&offset=${studentOffset}`
+      );
       const data = await res.json();
       if (res.ok) {
         setCourses(data.courses || []);
         setStudents(data.students || []);
+        if (data.pagination) {
+          setPagination(data.pagination);
+        }
         if (!selectedCourseId && data.courses?.length > 0) {
           setSelectedCourseId(data.courses[0].id);
         }
@@ -121,7 +150,7 @@ export default function AdminDashboardClient({
     } finally {
       setLoading(false);
     }
-  }, [selectedCourseId]);
+  }, [selectedCourseId, studentOffset]);
 
   useEffect(() => {
     loadData();
@@ -241,6 +270,37 @@ export default function AdminDashboardClient({
     }
   };
 
+  const handleToggleStudentPii = async (studentId: string) => {
+    if (revealedPii[studentId]) {
+      setRevealedPii((prev) => {
+        const next = { ...prev };
+        delete next[studentId];
+        return next;
+      });
+      return;
+    }
+
+    setLoadingPiiId(studentId);
+    setToast(null);
+    try {
+      const res = await fetch(`/api/admin/students/${encodeURIComponent(studentId)}/pii`);
+      const data = await res.json();
+      if (res.ok && data.pii) {
+        setRevealedPii((prev) => ({
+          ...prev,
+          [studentId]: data.pii,
+        }));
+      } else {
+        setToast({
+          type: 'err',
+          text: data.error || 'Unable to decrypt student PII record.',
+        });
+      }
+    } finally {
+      setLoadingPiiId(null);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#eeeef0] text-[#171717] pb-16">
       <header className="bg-white border-b border-[#e8e8eb] px-4 sm:px-8 py-3.5">
@@ -303,7 +363,7 @@ export default function AdminDashboardClient({
               }`}
             >
               <Users className="w-3.5 h-3.5" />
-              <span>Registered Students ({students.length})</span>
+              <span>Registered Students ({pagination.total || students.length})</span>
             </button>
           </div>
 
@@ -433,21 +493,24 @@ export default function AdminDashboardClient({
                                     </code>
                                   </p>
                                 </div>
-                                {lesson.videoLink?.youtubeVideoId && (
+                                {lesson.videoLink?.youtubeVideoId ? (
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setPreviewLesson({
-                                        title: lesson.title,
-                                        videoId: lesson.videoLink!.youtubeVideoId,
-                                      })
-                                    }
+                                    onClick={() => {
+                                      const videoId = lesson.videoLink?.youtubeVideoId;
+                                      if (videoId) {
+                                        setPreviewLesson({
+                                          title: lesson.title,
+                                          videoId,
+                                        });
+                                      }
+                                    }}
                                     className="px-3 py-1.5 rounded-full bg-[#f4f4f5] hover:bg-[#e8e8eb] text-xs font-semibold flex items-center gap-1.5"
                                   >
                                     <Eye className="w-3.5 h-3.5" />
                                     <span>Test Player</span>
                                   </button>
-                                )}
+                                ) : null}
                               </div>
 
                               <div className="flex flex-col sm:flex-row gap-2">
@@ -559,35 +622,84 @@ export default function AdminDashboardClient({
         ) : (
           /* Registered Students Table */
           <div className="bg-white rounded-[28px] p-6 sm:p-8 border border-[#e8e8eb] overflow-x-auto">
-            <h2 className="text-xl font-bold mb-4">Registered Students & Enrollments</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="text-xl font-bold">Registered Students & Enrollments</h2>
+                <p className="text-xs text-[#5f5f66]">
+                  Student contact details remain encrypted at rest until explicitly inspected (audited).
+                </p>
+              </div>
+              <span className="text-xs font-semibold text-[#5f5f66]">
+                Showing {students.length === 0 ? 0 : pagination.offset + 1}–
+                {pagination.offset + students.length} of {pagination.total || students.length}
+              </span>
+            </div>
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[#e8e8eb] text-[#8e8e93] uppercase tracking-wider">
                   <th className="py-3 pr-4">Student</th>
                   <th className="py-3 pr-4">Program / Mode</th>
-                  <th className="py-3 pr-4">Phone (Masked)</th>
-                  <th className="py-3 pr-4">Address (Decrypted Admin View)</th>
+                  <th className="py-3 pr-4">Contact PII (On-Demand)</th>
+                  <th className="py-3 pr-4">Address (Audited)</th>
                   <th className="py-3">Enrolled Courses</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#e8e8eb]">
-                {students.map((st) => (
-                  <tr key={st.id}>
-                    <td className="py-3.5 pr-4">
-                      <p className="font-bold text-[#171717]">{st.name || 'Unnamed'}</p>
-                      <p className="text-[#5f5f66]">{st.email}</p>
-                    </td>
-                    <td className="py-3.5 pr-4">
-                      <span className="px-2.5 py-1 rounded-full bg-[#ebf1fa] text-[#163a70] font-semibold">
-                        {st.targetProgram || 'Pending'} · {st.preferredMode || '—'}
-                      </span>
-                    </td>
-                    <td className="py-3.5 pr-4 font-mono text-[#5f5f66]">
-                      {st.maskedPhone || 'Not provided'}
-                    </td>
-                    <td className="py-3.5 pr-4 text-[#5f5f66] max-w-xs">
-                      {st.address || 'Profile incomplete'}
-                    </td>
+                {students.map((st) => {
+                  const pii = revealedPii[st.id];
+                  return (
+                    <tr key={st.id}>
+                      <td className="py-3.5 pr-4">
+                        <p className="font-bold text-[#171717]">{st.name || 'Unnamed'}</p>
+                        <p className="text-[#5f5f66]">{st.email}</p>
+                      </td>
+                      <td className="py-3.5 pr-4">
+                        <span className="px-2.5 py-1 rounded-full bg-[#ebf1fa] text-[#163a70] font-semibold">
+                          {st.targetProgram || 'Pending'} · {st.preferredMode || '—'}
+                        </span>
+                      </td>
+                      <td className="py-3.5 pr-4 font-mono text-[#5f5f66]">
+                        {!st.hasProfile ? (
+                          'Profile incomplete'
+                        ) : pii ? (
+                          <div className="space-y-1">
+                            <p className="text-[#171717] font-semibold">
+                              {pii.phone || pii.maskedPhone || 'Not provided'}
+                            </p>
+                            {pii.guardianName && (
+                              <p className="text-[11px] font-sans text-[#5f5f66]">
+                                Guardian: {pii.guardianName}
+                              </p>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStudentPii(st.id)}
+                              className="text-[10px] font-sans font-bold text-[#163a70] hover:underline"
+                            >
+                              Hide PII
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={loadingPiiId === st.id}
+                            onClick={() => handleToggleStudentPii(st.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f4f4f5] hover:bg-[#e8e8eb] text-[#163a70] font-sans text-[11px] font-bold disabled:opacity-50"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>
+                              {loadingPiiId === st.id ? 'Decrypting...' : 'Reveal Contact PII'}
+                            </span>
+                          </button>
+                        )}
+                      </td>
+                      <td className="py-3.5 pr-4 text-[#5f5f66] max-w-xs">
+                        {!st.hasProfile
+                          ? 'Profile incomplete'
+                          : pii
+                          ? pii.address || 'Not provided'
+                          : 'Encrypted (click Reveal)'}
+                      </td>
                     <td className="py-3.5">
                       {st.enrollmentRecords && st.enrollmentRecords.length > 0 ? (
                         <div className="flex flex-col gap-1.5">
@@ -648,9 +760,41 @@ export default function AdminDashboardClient({
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
+
+            {pagination.total > studentLimit && (
+              <div className="mt-5 pt-4 border-t border-[#e8e8eb] flex items-center justify-between text-xs">
+                <button
+                  type="button"
+                  disabled={studentOffset === 0 || loading}
+                  onClick={() => {
+                    setRevealedPii({});
+                    setStudentOffset((prev) => Math.max(0, prev - studentLimit));
+                  }}
+                  className="px-4 py-2 rounded-full border border-[#e8e8eb] font-semibold text-[#171717] hover:bg-[#f4f4f5] disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <span className="text-[#5f5f66] font-medium">
+                  Page {Math.floor(studentOffset / studentLimit) + 1} of{' '}
+                  {Math.max(1, Math.ceil(pagination.total / studentLimit))}
+                </span>
+                <button
+                  type="button"
+                  disabled={!pagination.hasMore || loading}
+                  onClick={() => {
+                    setRevealedPii({});
+                    setStudentOffset((prev) => prev + studentLimit);
+                  }}
+                  className="px-4 py-2 rounded-full bg-[#163a70] text-white font-semibold hover:bg-[#0f2a54] disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            )}
           </div>
         )}
       </main>

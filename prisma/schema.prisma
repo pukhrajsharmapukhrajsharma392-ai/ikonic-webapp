@@ -9,23 +9,67 @@ datasource db {
 }
 
 model User {
-  id                    String           @id @default(cuid())
+  id                    String    @id @default(cuid())
   name                  String?
-  email                 String           @unique
+  email                 String    @unique
   emailVerified         DateTime?
   image                 String?
   passwordHash          String?
-  role                  String           @default("STUDENT") // "STUDENT" | "ADMIN"
-  registrationCompleted Boolean          @default(false)
-  createdAt             DateTime         @default(now())
-  updatedAt             DateTime         @updatedAt
+  role                  String    @default("STUDENT") // "ADMIN" | "PRINCIPAL" | "TEACHER" | "STUDENT" | "PARENT"
+  registrationCompleted Boolean   @default(false)
+  tokenVersion          Int       @default(1)
+  isActive              Boolean   @default(true)
+  twoFactorEnabled      Boolean   @default(false)
+  twoFactorSecretEnc    String?
+  failedLoginCount      Int       @default(0)
+  lockedUntil           DateTime?
+  lastLoginAt           DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
-  accounts       Account[]
-  sessions       Session[]
-  studentProfile StudentProfile?
-  enrollments    Enrollment[]
-  lessonProgress LessonProgress[]
-  updatedVideos  VideoLink[]      @relation("AdminUpdatedVideos")
+  accounts               Account[]
+  sessions               Session[]
+  studentProfile         StudentProfile?
+  staffProfile           StaffProfile?
+  parentProfile          ParentProfile?
+  enrollments            Enrollment[]
+  lessonProgress         LessonProgress[]
+  updatedVideos          VideoLink[]             @relation("AdminUpdatedVideos")
+  auditLogs              AuditLog[]              @relation("ActorAuditLogs")
+  securityTokens         SecurityToken[]
+  sessionLogs            UserSessionLog[]
+  batchMemberships       BatchStudent[]          @relation("BatchStudents")
+  teachingBatches        BatchTeacher[]          @relation("BatchTeachers")
+  primaryBatches         Batch[]                 @relation("PrimaryBatchTeacher")
+  attendanceRecords      AttendanceRecord[]      @relation("StudentAttendance")
+  markedAttendance       AttendanceRecord[]      @relation("MarkedByTeacher")
+  timetableSlots         TimetableSlot[]         @relation("SlotTeacher")
+  updatedSyllabus        SyllabusTopic[]         @relation("SyllabusUpdater")
+  uploadedNotes          ClassNote[]             @relation("NotesUploader")
+  createdHomeworks       Homework[]              @relation("HomeworkCreator")
+  homeworkSubmissions    HomeworkSubmission[]    @relation("HomeworkStudent")
+  createdTests           TestExam[]              @relation("TestCreator")
+  testMarks              TestMark[]              @relation("StudentMarks")
+  enteredMarks           TestMark[]              @relation("MarkEnterer")
+  reportCards            ReportCard[]            @relation("StudentReportCards")
+  generatedReportCards   ReportCard[]            @relation("ReportCardGenerator")
+  leaveApplications      LeaveApplication[]      @relation("StaffLeaves")
+  reviewedLeaves         LeaveApplication[]      @relation("LeaveReviewer")
+  originalSubstitutions  SubstituteAssignment[]  @relation("OriginalTeacher")
+  coveringSubstitutions  SubstituteAssignment[]  @relation("SubstituteTeacher")
+  ptmsAsStudent          PTMSession[]            @relation("PtmStudent")
+  ptmsAsParent           PTMSession[]            @relation("PtmParent")
+  ptmsAsTeacher          PTMSession[]            @relation("PtmTeacher")
+  assignedEnquiries      Enquiry[]               @relation("EnquiryAssignee")
+  watchlistEntries       StudentWatchlist[]      @relation("WatchlistStudent")
+  watchlistAddedBy       StudentWatchlist[]      @relation("WatchlistAuthor")
+  announcementsPublished Announcement[]          @relation("AnnouncementAuthor")
+  notifications          NotificationLog[]       @relation("NotificationRecipient")
+  feeRecords             FeeRecord[]             @relation("StudentFees")
+  payments               PaymentTransaction[]    @relation("StudentPayments")
+  driveAccesses          CourseDriveAccess[]     @relation("StudentDriveAccess")
+  googleSyncLogs         GoogleSheetSyncLog[]    @relation("SheetSyncTrigger")
+  createdDriveFolders    GoogleDriveFolder[]     @relation("DriveFolderCreator")
 }
 
 model Account {
@@ -64,19 +108,134 @@ model VerificationToken {
   @@unique([identifier, token])
 }
 
-model StudentProfile {
-  id                    String   @id @default(cuid())
-  userId                String   @unique
-  // Sensitive user data encrypted at rest via AES-256-GCM (v1:<iv>:<tag>:<cipher>)
-  phoneEncrypted        String
-  addressEncrypted      String
-  guardianNameEncrypted String?
-  targetProgram         String   // BBA, BE, CA, Commerce, Accounts, English
-  preferredMode         String   // OFFLINE, ONLINE, BOTH
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+model RolePermission {
+  id          String   @id @default(cuid())
+  role        String   // "ADMIN" | "PRINCIPAL" | "TEACHER" | "STUDENT" | "PARENT"
+  permission  String
+  allowed     Boolean  @default(true)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  @@unique([role, permission])
+  @@index([role])
+}
+
+model SecurityToken {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String    // "EMAIL_VERIFY" | "PASSWORD_RESET"
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+model UserSessionLog {
+  id        String    @id @default(cuid())
+  userId    String?
+  email     String?
+  event     String    // "LOGIN_SUCCESS" | "LOGIN_FAILED" | "LOGOUT" | "SESSION_REVOKED" | "ACCOUNT_LOCKED" | "ACCOUNT_UNLOCKED"
+  ipHash    String
+  userAgent String?
+  isActive  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  endedAt   DateTime?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([event, createdAt])
+}
+
+model StudentProfile {
+  id                     String   @id @default(cuid())
+  userId                 String   @unique
+  studentCode            String?  @unique
+  phoneEncrypted         String
+  phoneLast4             String?
+  addressEncrypted       String
+  guardianNameEncrypted  String?
+  guardianPhoneEncrypted String?
+  guardianEmail          String?
+  targetProgram          String
+  preferredMode          String   // "OFFLINE" | "ONLINE" | "BOTH"
+  admissionDate          DateTime @default(now())
+  enrollmentStatus       String   @default("ACTIVE") // "ACTIVE" | "PENDING" | "SUSPENDED" | "ALUMNI"
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentLinks ParentStudentLink[]
+}
+
+model StaffProfile {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  staffCode        String   @unique
+  phoneEncrypted   String
+  phoneLast4       String?
+  addressEncrypted String?
+  designation      String   // e.g. "Principal" | "Senior Faculty" | "Admin Coordinator"
+  assignedSubjects String   // comma-separated subjects
+  joiningDate      DateTime @default(now())
+  employmentStatus String   @default("ACTIVE") // "ACTIVE" | "ON_LEAVE" | "INACTIVE"
+  annualLeaveQuota Int      @default(12)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ParentProfile {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  phoneEncrypted   String
+  phoneLast4       String?
+  addressEncrypted String?
+  occupation       String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user  User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  links ParentStudentLink[]
+}
+
+model ParentStudentLink {
+  id               String   @id @default(cuid())
+  parentProfileId  String
+  studentProfileId String
+  relationship     String   @default("PARENT") // "FATHER" | "MOTHER" | "GUARDIAN" | "PARENT"
+  isPrimary        Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  parentProfile  ParentProfile  @relation(fields: [parentProfileId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([parentProfileId, studentProfileId])
+  @@index([studentProfileId])
+}
+
+model StudentWatchlist {
+  id        String   @id @default(cuid())
+  studentId String
+  batchId   String?
+  category  String   @default("ACADEMIC") // "ACADEMIC" | "ATTENDANCE" | "FEE" | "BEHAVIOUR"
+  severity  String   @default("MEDIUM") // "LOW" | "MEDIUM" | "HIGH"
+  notes     String
+  resolved  Boolean  @default(false)
+  addedById String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  student User   @relation("WatchlistStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  addedBy User?  @relation("WatchlistAuthor", fields: [addedById], references: [id], onDelete: SetNull)
+  batch   Batch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, resolved])
 }
 
 model Course {
@@ -87,13 +246,23 @@ model Course {
   tag         String
   description String
   imageUrl    String
+  priceInr    Int      @default(4999)
+  currency    String   @default("INR")
   published   Boolean  @default(true)
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  modules     Module[]
-  enrollments Enrollment[]
+  modules       Module[]
+  enrollments   Enrollment[]
+  batches       Batch[]
+  syllabus      SyllabusTopic[]
+  classNotes    ClassNote[]
+  feeStructures FeeStructure[]
+  feeRecords    FeeRecord[]
+  payments      PaymentTransaction[]
+  driveFolder   GoogleDriveFolder?
+  driveAccesses CourseDriveAccess[]
 }
 
 model Module {
@@ -132,7 +301,6 @@ model Lesson {
 model VideoLink {
   id                   String   @id @default(cuid())
   lessonId             String   @unique
-  youtubeVideoId       String
   unlistedUrlEncrypted String
   visibility           String   @default("UNLISTED")
   updatedById          String?
@@ -147,7 +315,7 @@ model Enrollment {
   id        String   @id @default(cuid())
   userId    String
   courseId  String
-  status    String   @default("ACTIVE")
+  status    String   @default("PENDING") // "PENDING" | "ACTIVE" | "SUSPENDED" | "CANCELLED"
   createdAt DateTime @default(now())
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -168,4 +336,583 @@ model LessonProgress {
   lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@unique([userId, lessonId])
+}
+
+model Batch {
+  id               String    @id @default(cuid())
+  code             String    @unique
+  name             String
+  courseId         String
+  primaryTeacherId String?
+  mode             String    @default("OFFLINE") // "OFFLINE" | "ONLINE" | "HYBRID"
+  classroom        String?
+  scheduleSummary  String?
+  status           String    @default("ACTIVE") // "ACTIVE" | "UPCOMING" | "COMPLETED" | "ARCHIVED"
+  startDate        DateTime  @default(now())
+  endDate          DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  course         Course             @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  primaryTeacher User?              @relation("PrimaryBatchTeacher", fields: [primaryTeacherId], references: [id], onDelete: SetNull)
+  students       BatchStudent[]
+  teachers       BatchTeacher[]
+  attendance     AttendanceRecord[]
+  timetable      TimetableSlot[]
+  syllabus       SyllabusTopic[]
+  classNotes     ClassNote[]
+  homeworks      Homework[]
+  tests          TestExam[]
+  reportCards    ReportCard[]
+  ptmSessions    PTMSession[]
+  watchlist      StudentWatchlist[]
+  feeStructures  FeeStructure[]
+  announcements  Announcement[]
+
+  @@index([courseId, status])
+}
+
+model BatchStudent {
+  id        String   @id @default(cuid())
+  batchId   String
+  studentId String
+  status    String   @default("ACTIVE") // "ACTIVE" | "DROPPED" | "COMPLETED"
+  joinedAt  DateTime @default(now())
+
+  batch   Batch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  student User  @relation("BatchStudents", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, studentId])
+  @@index([studentId])
+}
+
+model BatchTeacher {
+  id        String   @id @default(cuid())
+  batchId   String
+  teacherId String
+  subject   String?
+  isPrimary Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  batch   Batch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  teacher User  @relation("BatchTeachers", fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, teacherId])
+  @@index([teacherId])
+}
+
+model AttendanceRecord {
+  id             String   @id @default(cuid())
+  attendanceCode String   @unique
+  batchId        String
+  studentId      String
+  date           DateTime @db.Date
+  status         String   // "PRESENT" | "ABSENT" | "LATE" | "EXCUSED"
+  markedById     String?
+  remarks        String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  batch    Batch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  student  User  @relation("StudentAttendance", fields: [studentId], references: [id], onDelete: Cascade)
+  markedBy User? @relation("MarkedByTeacher", fields: [markedById], references: [id], onDelete: SetNull)
+
+  @@unique([batchId, studentId, date])
+  @@index([studentId, date])
+  @@index([batchId, date])
+}
+
+model TimetableSlot {
+  id        String   @id @default(cuid())
+  batchId   String
+  teacherId String?
+  subject   String
+  dayOfWeek Int      // 1=Monday .. 7=Sunday
+  startTime String   // "16:00"
+  endTime   String   // "17:00"
+  room      String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  batch         Batch                  @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  teacher       User?                  @relation("SlotTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+  substitutions SubstituteAssignment[]
+
+  @@index([batchId, dayOfWeek])
+  @@index([teacherId, dayOfWeek])
+}
+
+model SyllabusTopic {
+  id          String    @id @default(cuid())
+  courseId    String
+  batchId     String?
+  unitTitle   String
+  topicTitle  String
+  description String?
+  sortOrder   Int       @default(0)
+  status      String    @default("PENDING") // "PENDING" | "IN_PROGRESS" | "COMPLETED"
+  completedAt DateTime?
+  updatedById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  batch     Batch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  updatedBy User?  @relation("SyllabusUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([courseId, sortOrder])
+  @@index([batchId])
+}
+
+model ClassNote {
+  id            String   @id @default(cuid())
+  title         String
+  description   String?
+  courseId      String
+  batchId       String?
+  fileName      String
+  mimeType      String
+  fileSizeBytes Int
+  blobPathname  String
+  blobUrl       String
+  uploadedById  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  course     Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  batch      Batch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  uploadedBy User?  @relation("NotesUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([courseId, createdAt])
+  @@index([batchId, createdAt])
+}
+
+model Homework {
+  id                     String   @id @default(cuid())
+  title                  String
+  instructions           String
+  batchId                String
+  teacherId              String?
+  dueDate                DateTime
+  attachmentName         String?
+  attachmentMime         String?
+  attachmentBlobPathname String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  batch       Batch                @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  teacher     User?                @relation("HomeworkCreator", fields: [teacherId], references: [id], onDelete: SetNull)
+  submissions HomeworkSubmission[]
+
+  @@index([batchId, dueDate])
+}
+
+model HomeworkSubmission {
+  id              String    @id @default(cuid())
+  homeworkId      String
+  studentId       String
+  submissionText  String?
+  fileName        String?
+  mimeType        String?
+  fileSizeBytes   Int?
+  blobPathname    String?
+  status          String    @default("SUBMITTED") // "SUBMITTED" | "REVIEWED" | "RESUBMIT_REQUIRED"
+  teacherFeedback String?
+  submittedAt     DateTime  @default(now())
+  reviewedAt      DateTime?
+
+  homework Homework @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  student  User     @relation("HomeworkStudent", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([homeworkId, studentId])
+  @@index([studentId])
+}
+
+model TestExam {
+  id           String   @id @default(cuid())
+  title        String
+  subject      String
+  batchId      String
+  maxMarks     Float
+  passingMarks Float
+  examDate     DateTime
+  createdById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  batch     Batch      @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  createdBy User?      @relation("TestCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  marks     TestMark[]
+
+  @@index([batchId, examDate])
+}
+
+model TestMark {
+  id            String   @id @default(cuid())
+  testId        String
+  studentId     String
+  marksObtained Float
+  status        String   @default("PRESENT") // "PRESENT" | "ABSENT"
+  remarks       String?
+  enteredById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  test      TestExam @relation(fields: [testId], references: [id], onDelete: Cascade)
+  student   User     @relation("StudentMarks", fields: [studentId], references: [id], onDelete: Cascade)
+  enteredBy User?    @relation("MarkEnterer", fields: [enteredById], references: [id], onDelete: SetNull)
+
+  @@unique([testId, studentId])
+  @@index([studentId])
+}
+
+model ReportCard {
+  id               String   @id @default(cuid())
+  reportCode       String   @unique
+  studentId        String
+  batchId          String?
+  termTitle        String
+  totalMarks       Float
+  maxTotalMarks    Float
+  percentage       Float
+  grade            String
+  attendanceRate   Float?
+  teacherRemarks   String?
+  principalRemarks String?
+  published        Boolean  @default(true)
+  generatedById    String?
+  generatedAt      DateTime @default(now())
+
+  student     User   @relation("StudentReportCards", fields: [studentId], references: [id], onDelete: Cascade)
+  batch       Batch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  generatedBy User?  @relation("ReportCardGenerator", fields: [generatedById], references: [id], onDelete: SetNull)
+
+  @@index([studentId, generatedAt])
+}
+
+model LeaveApplication {
+  id           String   @id @default(cuid())
+  staffUserId  String
+  leaveType    String   @default("CASUAL") // "CASUAL" | "SICK" | "EARNED" | "EMERGENCY"
+  startDate    DateTime @db.Date
+  endDate      DateTime @db.Date
+  reason       String
+  status       String   @default("PENDING") // "PENDING" | "APPROVED" | "REJECTED"
+  reviewedById String?
+  reviewNote   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  staffUser     User                   @relation("StaffLeaves", fields: [staffUserId], references: [id], onDelete: Cascade)
+  reviewedBy    User?                  @relation("LeaveReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  substitutions SubstituteAssignment[]
+
+  @@index([staffUserId, status])
+}
+
+model SubstituteAssignment {
+  id                  String   @id @default(cuid())
+  timetableSlotId     String
+  date                DateTime @db.Date
+  originalTeacherId   String
+  substituteTeacherId String
+  leaveApplicationId  String?
+  notes               String?
+  assignedById        String?
+  createdAt           DateTime @default(now())
+
+  timetableSlot    TimetableSlot     @relation(fields: [timetableSlotId], references: [id], onDelete: Cascade)
+  originalTeacher  User              @relation("OriginalTeacher", fields: [originalTeacherId], references: [id], onDelete: Cascade)
+  substituteTeacher User             @relation("SubstituteTeacher", fields: [substituteTeacherId], references: [id], onDelete: Cascade)
+  leaveApplication LeaveApplication? @relation(fields: [leaveApplicationId], references: [id], onDelete: SetNull)
+
+  @@unique([timetableSlotId, date])
+}
+
+model PTMSession {
+  id             String   @id @default(cuid())
+  scope          String   @default("INDIVIDUAL") // "INDIVIDUAL" | "CLASS"
+  title          String
+  batchId        String?
+  studentId      String?
+  parentId       String?
+  teacherId      String?
+  scheduledAt    DateTime
+  durationMins   Int      @default(20)
+  mode           String   @default("OFFLINE") // "OFFLINE" | "ONLINE"
+  locationOrLink String?
+  agenda         String?
+  insights       String?
+  status         String   @default("SCHEDULED") // "SCHEDULED" | "COMPLETED" | "CANCELLED"
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  batch   Batch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  student User?  @relation("PtmStudent", fields: [studentId], references: [id], onDelete: SetNull)
+  parent  User?  @relation("PtmParent", fields: [parentId], references: [id], onDelete: SetNull)
+  teacher User?  @relation("PtmTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+
+  @@index([scheduledAt, status])
+  @@index([parentId])
+  @@index([studentId])
+}
+
+model Enquiry {
+  id                 String    @id @default(cuid())
+  enquiryCode        String    @unique
+  studentName        String
+  phoneEncrypted     String
+  phoneLast4         String
+  email              String?
+  source             String    @default("WALK_IN") // "WALK_IN" | "WEBSITE" | "PHONE" | "WHATSAPP" | "SOCIAL"
+  courseInterested   String
+  preferredMode      String?
+  notes              String?
+  enquiryDate        DateTime  @default(now())
+  followUpDate       DateTime?
+  status             String    @default("NEW") // "NEW" | "CONTACTED" | "DEMO_SCHEDULED" | "FOLLOW_UP" | "CONVERTED" | "CLOSED"
+  inCallQueue        Boolean   @default(true)
+  callPriority       String    @default("NORMAL") // "LOW" | "NORMAL" | "HIGH"
+  assignedToId       String?
+  convertedStudentId String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  assignedTo User?             @relation("EnquiryAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  followUps  EnquiryFollowUp[]
+
+  @@index([status, followUpDate])
+  @@index([inCallQueue, callPriority])
+}
+
+model EnquiryFollowUp {
+  id               String    @id @default(cuid())
+  enquiryId        String
+  note             String
+  outcome          String    // "CONNECTED" | "NO_ANSWER" | "CALLBACK" | "INTERESTED" | "ENROLLED" | "NOT_INTERESTED"
+  nextFollowUpDate DateTime?
+  createdById      String?
+  createdAt        DateTime  @default(now())
+
+  enquiry Enquiry @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+
+  @@index([enquiryId, createdAt])
+}
+
+model Announcement {
+  id            String    @id @default(cuid())
+  title         String
+  message       String
+  targetRole    String    @default("ALL") // "ALL" | "STUDENT" | "PARENT" | "TEACHER" | "STAFF" | "BATCH"
+  batchId       String?
+  priority      String    @default("NORMAL") // "NORMAL" | "IMPORTANT" | "URGENT"
+  publishedById String?
+  expiresAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  batch       Batch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  publishedBy User?  @relation("AnnouncementAuthor", fields: [publishedById], references: [id], onDelete: SetNull)
+
+  @@index([targetRole, createdAt])
+}
+
+model NotificationLog {
+  id             String   @id @default(cuid())
+  userId         String?
+  recipientEmail String?
+  eventType      String
+  title          String
+  message        String
+  channel        String   @default("IN_APP") // "IN_APP" | "EMAIL" | "BOTH"
+  deliveryStatus String   @default("SENT") // "PENDING" | "SENT" | "FAILED" | "SKIPPED"
+  retryCount     Int      @default(0)
+  errorMessage   String?
+  isRead         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User? @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@index([deliveryStatus, eventType])
+}
+
+model FeeStructure {
+  id            String   @id @default(cuid())
+  title         String
+  courseId      String?
+  batchId       String?
+  amountInr     Int
+  frequency     String   @default("ONE_TIME") // "ONE_TIME" | "MONTHLY" | "QUARTERLY" | "ANNUAL"
+  dueDayOfMonth Int?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  course     Course?     @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  batch      Batch?      @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  feeRecords FeeRecord[]
+}
+
+model FeeRecord {
+  id             String    @id @default(cuid())
+  feeCode        String    @unique
+  studentId      String
+  feeStructureId String?
+  courseId       String?
+  title          String
+  totalAmount    Int
+  paidAmount     Int       @default(0)
+  pendingAmount  Int
+  dueDate        DateTime
+  status         String    @default("PENDING") // "PAID" | "PARTIAL" | "PENDING" | "OVERDUE" | "CANCELLED"
+  lastReminderAt DateTime?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  student      User                 @relation("StudentFees", fields: [studentId], references: [id], onDelete: Cascade)
+  feeStructure FeeStructure?        @relation(fields: [feeStructureId], references: [id], onDelete: SetNull)
+  course       Course?              @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  payments     PaymentTransaction[]
+
+  @@index([studentId, status])
+  @@index([dueDate, status])
+}
+
+model PaymentTransaction {
+  id                String    @id @default(cuid())
+  receiptCode       String    @unique
+  studentId         String
+  courseId          String?
+  feeRecordId       String?
+  provider          String    @default("CASHFREE") // "CASHFREE" | "MANUAL_CASH" | "MANUAL_UPI" | "BANK_TRANSFER"
+  providerOrderId   String?   @unique
+  providerPaymentId String?
+  paymentSessionId  String?
+  amount            Int
+  currency          String    @default("INR")
+  status            String    @default("CREATED") // "CREATED" | "PENDING" | "VERIFIED" | "FAILED" | "REFUNDED"
+  paidAt            DateTime?
+  refundedAt        DateTime?
+  recordedById      String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  student      User                @relation("StudentPayments", fields: [studentId], references: [id], onDelete: Cascade)
+  course       Course?             @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  feeRecord    FeeRecord?          @relation(fields: [feeRecordId], references: [id], onDelete: SetNull)
+  driveAccess  CourseDriveAccess[]
+
+  @@index([studentId, status])
+  @@index([courseId, status])
+}
+
+model PaymentWebhookLog {
+  id              String   @id @default(cuid())
+  provider        String
+  eventId         String
+  eventType       String
+  providerOrderId String?
+  signatureValid  Boolean
+  payloadHash     String
+  status          String   // "PROCESSED" | "DUPLICATE" | "REJECTED" | "ERROR"
+  errorMessage    String?
+  createdAt       DateTime @default(now())
+
+  @@unique([provider, eventId])
+  @@index([providerOrderId])
+}
+
+model GoogleIntegrationConfig {
+  id                   String    @id @default("default")
+  authMode             String    @default("OAUTH") // "OAUTH" | "SERVICE_ACCOUNT"
+  connectedEmail       String?
+  oauthAccessTokenEnc  String?
+  oauthRefreshTokenEnc String?
+  oauthExpiryDate      DateTime?
+  oauthScopes          String?
+  serviceAccountEmail  String?
+  serviceAccountKeyEnc String?
+  spreadsheetId        String?
+  driveRootFolderId    String?
+  sheetsAutoSync       Boolean   @default(true)
+  driveAutoGrant       Boolean   @default(true)
+  updatedById          String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+}
+
+model GoogleSheetSyncLog {
+  id            String   @id @default(cuid())
+  sheetName     String   // "STUDENT DATA" | "STAFF DATA" | "ATTENDANCE DATA" | "FEES DATA" | "ENQUIRY DATA" | "ALL"
+  mode          String   // "AUTO" | "MANUAL" | "EXPORT"
+  recordsSynced Int      @default(0)
+  status        String   // "SUCCESS" | "PARTIAL" | "FAILED"
+  errorMessage  String?
+  triggeredById String?
+  createdAt     DateTime @default(now())
+
+  triggeredBy User? @relation("SheetSyncTrigger", fields: [triggeredById], references: [id], onDelete: SetNull)
+
+  @@index([sheetName, createdAt])
+}
+
+model GoogleDriveFolder {
+  id            String   @id @default(cuid())
+  courseId      String   @unique
+  driveFolderId String
+  folderName    String
+  webViewLink   String?
+  createdById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation("DriveFolderCreator", fields: [createdById], references: [id], onDelete: SetNull)
+}
+
+model CourseDriveAccess {
+  id                String    @id @default(cuid())
+  userId            String
+  courseId          String
+  googleEmail       String
+  driveFolderId     String
+  drivePermissionId String?
+  role              String    @default("reader")
+  status            String    @default("PENDING") // "PENDING" | "GRANTED" | "FAILED" | "REVOKED"
+  paymentId         String?
+  retryCount        Int       @default(0)
+  lastError         String?
+  grantedAt         DateTime?
+  revokedAt         DateTime?
+  updatedById       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user    User                @relation("StudentDriveAccess", fields: [userId], references: [id], onDelete: Cascade)
+  course  Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  payment PaymentTransaction? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, courseId])
+  @@index([status, updatedAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  targetType String
+  targetId   String
+  metadata   String?
+  ipHash     String
+  createdAt  DateTime @default(now())
+
+  actor User? @relation("ActorAuditLogs", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId])
 }

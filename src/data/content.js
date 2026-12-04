@@ -29,6 +29,8 @@ export const INSTITUTE_INFO = {
 
 export const NAV_LINKS = [
   { label: 'Home', href: '/' },
+  { label: 'Courses', href: '/courses' },
+  { label: 'Admission', href: '/admission' },
   { label: 'About', href: '/about' },
   { label: 'Services', href: '/services' },
   { label: 'Contact', href: '/contact' },

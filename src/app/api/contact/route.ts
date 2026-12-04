@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   const corsBlock = enforceCors(req);
   if (corsBlock) return corsBlock;
 
-  const limit = checkRateLimit(req, {
+  const limit = await checkRateLimit(req, {
     bucket: 'contact-enquiry',
     maxRequests: 15,
     windowMs: 60_000,

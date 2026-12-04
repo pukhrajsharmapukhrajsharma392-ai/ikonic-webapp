@@ -1,11 +1,17 @@
 import { getServerSession } from 'next-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { recordAuditLog, withNoStoreHeaders } from '@/lib/audit';
 import { authOptions } from '@/lib/auth';
 import { attachCorsHeaders, enforceCors } from '@/lib/cors';
 import { encryptField } from '@/lib/crypto';
 import { prisma } from '@/lib/prisma';
-import { applyRateLimitHeaders, checkRateLimit, rateLimitErrorResponse } from '@/lib/rate-limit';
+import {
+  applyRateLimitHeaders,
+  checkRateLimit,
+  rateLimitErrorResponse,
+  type RateLimitResult,
+} from '@/lib/rate-limit';
 import { buildCanonicalWatchUrl, extractYoutubeVideoId } from '@/lib/youtube';
 
 const upsertVideoSchema = z.object({
@@ -16,11 +22,23 @@ const upsertVideoSchema = z.object({
   isPublished: z.boolean().optional(),
 });
 
+function videoAdminJson(
+  req: NextRequest,
+  limit: RateLimitResult,
+  body: unknown,
+  status = 200
+) {
+  return applyRateLimitHeaders(
+    withNoStoreHeaders(attachCorsHeaders(req, NextResponse.json(body, { status }))),
+    limit
+  );
+}
+
 export async function PUT(req: NextRequest) {
   const corsBlock = enforceCors(req);
   if (corsBlock) return corsBlock;
 
-  const limit = checkRateLimit(req, {
+  const limit = await checkRateLimit(req, {
     bucket: 'admin-video-put',
     maxRequests: 30,
     windowMs: 60_000,
@@ -28,37 +46,47 @@ export async function PUT(req: NextRequest) {
   if (!limit.allowed) return rateLimitErrorResponse(limit);
 
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  if (!session?.user?.id || session.revoked) {
+    return videoAdminJson(req, limit, { error: 'Authentication required' }, 401);
   }
   if (session.user.role !== 'ADMIN') {
-    return NextResponse.json({ error: 'Forbidden: Admin access only' }, { status: 403 });
+    return videoAdminJson(req, limit, { error: 'Forbidden: Admin access only' }, 403);
   }
 
-  const body = await req.json();
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return videoAdminJson(req, limit, { error: 'Invalid JSON request body' }, 400);
+  }
+
   const parsed = upsertVideoSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json(
+    return videoAdminJson(
+      req,
+      limit,
       { error: parsed.error.issues[0]?.message ?? 'Invalid input' },
-      { status: 400 }
+      400
     );
   }
 
   const { lessonId, youtubeUrl, title, summary, isPublished } = parsed.data;
   const youtubeVideoId = extractYoutubeVideoId(youtubeUrl);
   if (!youtubeVideoId) {
-    return NextResponse.json(
+    return videoAdminJson(
+      req,
+      limit,
       {
         error:
           'Invalid YouTube URL or ID. Paste an unlisted link (e.g. https://youtu.be/...) or 11-character ID.',
       },
-      { status: 400 }
+      400
     );
   }
 
   const lesson = await prisma.lesson.findUnique({ where: { id: lessonId } });
   if (!lesson) {
-    return NextResponse.json({ error: 'Lesson not found' }, { status: 404 });
+    return videoAdminJson(req, limit, { error: 'Lesson not found' }, 404);
   }
 
   const canonicalUrl = buildCanonicalWatchUrl(youtubeVideoId);
@@ -76,39 +104,47 @@ export async function PUT(req: NextRequest) {
       });
     }
 
-    return tx.videoLink.upsert({
+    const videoLink = await tx.videoLink.upsert({
       where: { lessonId },
       update: {
-        youtubeVideoId,
         unlistedUrlEncrypted: encryptedUrl,
         visibility: 'UNLISTED',
         updatedById: session.user.id,
       },
       create: {
         lessonId,
-        youtubeVideoId,
         unlistedUrlEncrypted: encryptedUrl,
         visibility: 'UNLISTED',
         updatedById: session.user.id,
       },
     });
+
+    await recordAuditLog({
+      actorId: session.user.id,
+      action: 'ADMIN_UPSERT_VIDEO_LINK',
+      targetType: 'VideoLink',
+      targetId: videoLink.id,
+      metadata: {
+        lessonId,
+        updatedTitle: Boolean(title),
+        updatedPublishedState: isPublished,
+      },
+      req,
+      db: tx,
+    });
+
+    return videoLink;
   });
 
-  return applyRateLimitHeaders(
-    attachCorsHeaders(
-      req,
-      NextResponse.json({
-        message: 'Unlisted video link updated and encrypted at rest.',
-        videoLink: {
-          id: result.id,
-          lessonId: result.lessonId,
-          youtubeVideoId: result.youtubeVideoId,
-          unlistedUrl: canonicalUrl,
-          visibility: result.visibility,
-          updatedAt: result.updatedAt,
-        },
-      })
-    ),
-    limit
-  );
+  return videoAdminJson(req, limit, {
+    message: 'Unlisted video link updated and encrypted at rest.',
+    videoLink: {
+      id: result.id,
+      lessonId: result.lessonId,
+      youtubeVideoId,
+      unlistedUrl: canonicalUrl,
+      visibility: result.visibility,
+      updatedAt: result.updatedAt,
+    },
+  });
 }
