@@ -14,8 +14,23 @@ const PUBLIC_API_PREFIXES = [
 ];
 
 const ROLE_ROUTE_ALLOWLIST: Array<{ prefix: string; roles: UserRole[] }> = [
+  // Principal-accessible operational views under /admin/*
+  { prefix: '/admin/attendance', roles: ['ADMIN', 'PRINCIPAL'] },
+  { prefix: '/admin/fees', roles: ['ADMIN', 'PRINCIPAL'] },
+  { prefix: '/admin/reports', roles: ['ADMIN', 'PRINCIPAL'] },
+  { prefix: '/admin/staff', roles: ['ADMIN', 'PRINCIPAL'] },
+  { prefix: '/admin/enquiries', roles: ['ADMIN', 'PRINCIPAL'] },
+  { prefix: '/admin/students', roles: ['ADMIN', 'PRINCIPAL'] },
+  { prefix: '/admin/batches', roles: ['ADMIN', 'PRINCIPAL'] },
+  { prefix: '/admin/timetable', roles: ['ADMIN', 'PRINCIPAL'] },
   { prefix: '/admin', roles: ['ADMIN'] },
+
+  // Granular /api/admin/* endpoints that also support role-scoped reads/updates inside handlers
+  { prefix: '/api/admin/students/', roles: ['ADMIN'] },
+  { prefix: '/api/admin/students', roles: ['ADMIN', 'PRINCIPAL', 'TEACHER'] },
+  { prefix: '/api/admin/watchlist', roles: ['ADMIN', 'PRINCIPAL', 'TEACHER', 'STUDENT', 'PARENT'] },
   { prefix: '/api/admin', roles: ['ADMIN', 'PRINCIPAL'] },
+
   { prefix: '/principal', roles: ['ADMIN', 'PRINCIPAL'] },
   { prefix: '/api/principal', roles: ['ADMIN', 'PRINCIPAL'] },
   { prefix: '/teacher', roles: ['ADMIN', 'PRINCIPAL', 'TEACHER'] },
@@ -75,30 +90,29 @@ export default withAuth(
       }
     }
 
-    // 2. Role-Based Access Control across role prefixes
-    for (const rule of ROLE_ROUTE_ALLOWLIST) {
-      if (pathname.startsWith(rule.prefix)) {
-        if (!token) {
-          if (pathname.startsWith('/api/')) {
-            return NextResponse.json(
-              { error: 'Authentication required or session expired.' },
-              { status: 401 }
-            );
-          }
-          const loginUrl = new URL('/login', req.url);
-          loginUrl.searchParams.set('callbackUrl', pathname);
-          return NextResponse.redirect(loginUrl);
+    // 2. Role-Based Access Control across role prefixes (most-specific prefix wins)
+    const matchedRule = ROLE_ROUTE_ALLOWLIST.find((rule) => pathname.startsWith(rule.prefix));
+    if (matchedRule) {
+      if (!token) {
+        if (pathname.startsWith('/api/')) {
+          return NextResponse.json(
+            { error: 'Authentication required or session expired.' },
+            { status: 401 }
+          );
         }
+        const loginUrl = new URL('/login', req.url);
+        loginUrl.searchParams.set('callbackUrl', pathname);
+        return NextResponse.redirect(loginUrl);
+      }
 
-        if (!rule.roles.includes(token.role)) {
-          if (pathname.startsWith('/api/')) {
-            return NextResponse.json(
-              { error: `Forbidden: Access restricted to ${rule.roles.join(', ')}.` },
-              { status: 403 }
-            );
-          }
-          return NextResponse.redirect(new URL('/dashboard?error=unauthorized', req.url));
+      if (!matchedRule.roles.includes(token.role)) {
+        if (pathname.startsWith('/api/')) {
+          return NextResponse.json(
+            { error: `Forbidden: Access restricted to ${matchedRule.roles.join(', ')}.` },
+            { status: 403 }
+          );
         }
+        return NextResponse.redirect(new URL('/dashboard?error=unauthorized', req.url));
       }
     }
 

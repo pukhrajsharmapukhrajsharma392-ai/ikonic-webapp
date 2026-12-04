@@ -64,6 +64,7 @@ function getNavItems(role: UserRole): NavItem[] {
   if (role === 'PRINCIPAL') {
     return [
       { label: 'Institute Dashboard', href: '/principal/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+      { label: 'Staff & Leave', href: '/admin/staff', icon: <UserCog className="w-4 h-4" /> },
       { label: 'Attendance Reports', href: '/admin/attendance', icon: <CheckSquare className="w-4 h-4" /> },
       { label: 'Fee Reports', href: '/admin/fees', icon: <IndianRupee className="w-4 h-4" /> },
       { label: 'Academic Reports', href: '/admin/reports', icon: <BarChart3 className="w-4 h-4" /> },

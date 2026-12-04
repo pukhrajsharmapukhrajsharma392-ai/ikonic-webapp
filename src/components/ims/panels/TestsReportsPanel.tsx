@@ -107,6 +107,13 @@ export default function TestsReportsPanel({
   const [ptmStudentId, setPtmStudentId] = useState('');
   const [ptmBatchId, setPtmBatchId] = useState('');
   const [ptmDate, setPtmDate] = useState('');
+  const [parentChildren, setParentChildren] = useState<Array<{ id: string; name: string | null; email: string }>>([]);
+
+  // Watchlist entry form
+  const [wlStudentId, setWlStudentId] = useState('');
+  const [wlCategory, setWlCategory] = useState<'ACADEMIC' | 'ATTENDANCE' | 'FEE' | 'BEHAVIOUR'>('ACADEMIC');
+  const [wlSeverity, setWlSeverity] = useState<'LOW' | 'MEDIUM' | 'HIGH'>('MEDIUM');
+  const [wlNotes, setWlNotes] = useState('');
 
   // Print preview card
   const [printCard, setPrintCard] = useState<ReportCardRow | null>(null);
@@ -119,6 +126,9 @@ export default function TestsReportsPanel({
     if (includePtmAndWatchlist) {
       reqs.push(fetch('/api/ptm'));
       reqs.push(fetch('/api/admin/watchlist'));
+      if (role === 'PARENT') {
+        reqs.push(fetch('/api/ims/overview'));
+      }
     }
 
     const resList = await Promise.all(reqs);
@@ -137,6 +147,11 @@ export default function TestsReportsPanel({
           setTBatchId((p) => p || bList[0].id);
           setRcBatchId((p) => p || bList[0].id);
         }
+        const firstStudent = bList.flatMap((b) => b.students)[0]?.student;
+        if (firstStudent) {
+          setPtmStudentId((p) => p || firstStudent.id);
+          setWlStudentId((p) => p || firstStudent.id);
+        }
       }
       idx += 1;
     }
@@ -146,8 +161,15 @@ export default function TestsReportsPanel({
       const wData = await resList[idx + 1].json();
       if (resList[idx].ok) setPtms(pData.ptms || []);
       if (resList[idx + 1].ok) setWatchlist(wData.entries || []);
+      idx += 2;
+      if (role === 'PARENT' && resList[idx] && resList[idx].ok) {
+        const ovData = await resList[idx].json();
+        const kids = (ovData.children || []) as Array<{ id: string; name: string | null; email: string }>;
+        setParentChildren(kids);
+        if (kids[0]) setPtmStudentId((p) => p || kids[0].id);
+      }
     }
-  }, [canEnterMarks, includePtmAndWatchlist]);
+  }, [canEnterMarks, includePtmAndWatchlist, role]);
 
   useEffect(() => {
     void loadData();
@@ -232,7 +254,7 @@ export default function TestsReportsPanel({
       body: JSON.stringify({
         title: ptmTitle,
         scope: role === 'PARENT' ? 'INDIVIDUAL' : ptmScope,
-        studentId: ptmStudentId || null,
+        studentId: role === 'PARENT' || ptmScope === 'INDIVIDUAL' ? ptmStudentId || null : null,
         batchId: ptmBatchId || null,
         scheduledAt: ptmDate,
         mode: 'OFFLINE',
@@ -248,8 +270,72 @@ export default function TestsReportsPanel({
     }
   };
 
+  const handleCompletePtm = async (id: string) => {
+    const res = await fetch('/api/ptm', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id,
+        status: 'COMPLETED',
+        insights: 'Reviewed attendance, test progress, and weekly study plan.',
+      }),
+    });
+    if (res.ok) {
+      setToast({ type: 'ok', text: 'PTM marked completed with review insights.' });
+      await loadData();
+    }
+  };
+
+  const handleAddWatchlist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!wlStudentId || !wlNotes.trim()) return;
+    const res = await fetch('/api/admin/watchlist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        studentId: wlStudentId,
+        category: wlCategory,
+        severity: wlSeverity,
+        notes: wlNotes.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setWlNotes('');
+      setToast({ type: 'ok', text: 'Student added to academic watchlist.' });
+      await loadData();
+    } else {
+      setToast({ type: 'err', text: data.error || 'Failed to flag student.' });
+    }
+  };
+
+  const handleResolveWatchlist = async (id: string, resolved: boolean) => {
+    const res = await fetch('/api/admin/watchlist', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, resolved }),
+    });
+    if (res.ok) {
+      setToast({ type: 'ok', text: resolved ? 'Watchlist item resolved.' : 'Watchlist item reopened.' });
+      await loadData();
+    }
+  };
+
   const allBatchStudents = batches.flatMap((b) =>
-    b.students.map((s) => ({ id: s.student.id, name: s.student.name || s.student.email, batch: b.name }))
+    b.students.map((s) => ({
+      id: s.student.id,
+      name: s.student.name || s.student.email,
+      batch: b.name,
+      batchId: b.id,
+    }))
+  );
+  const uniqueStudents = Array.from(
+    new Map(
+      (role === 'PARENT' ? parentChildren : allBatchStudents).map((s) => [
+        s.id,
+        { id: s.id, name: s.name || ('email' in s ? s.email : 'Student') },
+      ])
+    ).values()
   );
 
   return (
@@ -454,7 +540,12 @@ export default function TestsReportsPanel({
               <select
                 required
                 value={rcStudentId}
-                onChange={(e) => setRcStudentId(e.target.value)}
+                onChange={(e) => {
+                  const chosenId = e.target.value;
+                  setRcStudentId(chosenId);
+                  const matched = allBatchStudents.find((s) => s.id === chosenId);
+                  if (matched?.batchId) setRcBatchId(matched.batchId);
+                }}
                 className="w-full px-3 py-2 rounded-xl bg-[#f4f6fa] dark:bg-slate-800 border border-[#dce3f0] dark:border-slate-700 text-xs"
               >
                 <option value="">Select Student...</option>
@@ -580,19 +671,50 @@ export default function TestsReportsPanel({
                     <option value="INDIVIDUAL">Individual PTM</option>
                     <option value="CLASS">Class-Wise PTM</option>
                   </select>
-                  <select
-                    value={ptmBatchId}
-                    onChange={(e) => setPtmBatchId(e.target.value)}
-                    className="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-[#dce3f0] dark:border-slate-700 text-xs"
-                  >
-                    <option value="">Batch (for Class PTM)</option>
-                    {batches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
+                  {ptmScope === 'CLASS' ? (
+                    <select
+                      value={ptmBatchId}
+                      onChange={(e) => setPtmBatchId(e.target.value)}
+                      className="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-[#dce3f0] dark:border-slate-700 text-xs"
+                    >
+                      <option value="">Batch (for Class PTM)</option>
+                      {batches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <select
+                      required
+                      value={ptmStudentId}
+                      onChange={(e) => setPtmStudentId(e.target.value)}
+                      className="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-[#dce3f0] dark:border-slate-700 text-xs"
+                    >
+                      <option value="">Select Student...</option>
+                      {uniqueStudents.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </>
+              )}
+              {role === 'PARENT' && (
+                <select
+                  required
+                  value={ptmStudentId}
+                  onChange={(e) => setPtmStudentId(e.target.value)}
+                  className="sm:col-span-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-[#dce3f0] dark:border-slate-700 text-xs"
+                >
+                  <option value="">Select Child...</option>
+                  {uniqueStudents.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
               )}
               <button
                 type="submit"
@@ -607,16 +729,33 @@ export default function TestsReportsPanel({
             ) : (
               <div className="space-y-2">
                 {ptms.map((p) => (
-                  <div key={p.id} className="p-3 rounded-xl border border-[#dce3f0] dark:border-slate-800 flex justify-between text-xs">
+                  <div key={p.id} className="p-3 rounded-xl border border-[#dce3f0] dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
                     <div>
                       <p className="font-bold">
                         {p.title} ({p.scope})
                       </p>
                       <p className="text-[11px] text-[#768294]">
                         {new Date(p.scheduledAt).toLocaleString()} · {p.mode}
+                        {p.student?.name ? ` · ${p.student.name}` : ''}
                       </p>
+                      {p.insights && (
+                        <p className="text-[11px] text-[#163a70] dark:text-blue-400 mt-1">
+                          Insights: {p.insights}
+                        </p>
+                      )}
                     </div>
-                    <StatusBadge status={p.status} />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <StatusBadge status={p.status} />
+                      {canEnterMarks && p.status === 'SCHEDULED' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleCompletePtm(p.id)}
+                          className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold"
+                        >
+                          Complete
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -627,19 +766,79 @@ export default function TestsReportsPanel({
             title="Student Academic Watchlist"
             action={<AlertCircle className="w-4 h-4 text-[#163a70]" />}
           >
+            {canEnterMarks && (
+              <form onSubmit={handleAddWatchlist} className="mb-4 grid grid-cols-1 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-[#f4f6fa] dark:bg-slate-800/70">
+                <select
+                  required
+                  value={wlStudentId}
+                  onChange={(e) => setWlStudentId(e.target.value)}
+                  className="px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-[#dce3f0] dark:border-slate-700 text-xs"
+                >
+                  <option value="">Select Student...</option>
+                  {uniqueStudents.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={wlCategory}
+                  onChange={(e) => setWlCategory(e.target.value as 'ACADEMIC' | 'ATTENDANCE' | 'FEE' | 'BEHAVIOUR')}
+                  className="px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-[#dce3f0] dark:border-slate-700 text-xs"
+                >
+                  <option value="ACADEMIC">Academic</option>
+                  <option value="ATTENDANCE">Attendance</option>
+                  <option value="FEE">Fee</option>
+                  <option value="BEHAVIOUR">Behaviour</option>
+                </select>
+                <select
+                  value={wlSeverity}
+                  onChange={(e) => setWlSeverity(e.target.value as 'LOW' | 'MEDIUM' | 'HIGH')}
+                  className="px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-[#dce3f0] dark:border-slate-700 text-xs"
+                >
+                  <option value="LOW">Low</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="HIGH">High</option>
+                </select>
+                <input
+                  required
+                  value={wlNotes}
+                  onChange={(e) => setWlNotes(e.target.value)}
+                  placeholder="Observation & action plan..."
+                  className="sm:col-span-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-[#dce3f0] dark:border-slate-700 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="py-2 rounded-full bg-[#163a70] text-white text-xs font-bold"
+                >
+                  Flag Student
+                </button>
+              </form>
+            )}
             {watchlist.length === 0 ? (
               <EmptyState title="Watchlist Clear" description="No students currently flagged for extra support." />
             ) : (
               <div className="space-y-2">
                 {watchlist.map((w) => (
-                  <div key={w.id} className="p-3 rounded-xl border border-[#dce3f0] dark:border-slate-800 text-xs flex justify-between gap-2">
+                  <div key={w.id} className="p-3 rounded-xl border border-[#dce3f0] dark:border-slate-800 text-xs flex items-center justify-between gap-2">
                     <div>
                       <p className="font-bold">
                         {w.student.name || 'Student'} · {w.category}
                       </p>
                       <p className="text-[11px] text-[#4b5565]">{w.notes}</p>
                     </div>
-                    <StatusBadge status={w.resolved ? 'RESOLVED' : w.severity} />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <StatusBadge status={w.resolved ? 'RESOLVED' : w.severity} />
+                      {canEnterMarks && !w.resolved && (
+                        <button
+                          type="button"
+                          onClick={() => void handleResolveWatchlist(w.id, true)}
+                          className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold"
+                        >
+                          Resolve
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
